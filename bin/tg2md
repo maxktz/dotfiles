@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""Convert a Telegram Desktop JSON chat export (result.json) into compact Markdown for LLMs.
+
+Usage: tg2md <result.json> [-o out.md]
+Default output: <export dir>/<chat name>.md
+"""
+import argparse
+import json
+import re
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
+
+WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+GAP_MINUTES = 60  # show a "time gap" line when the chat goes quiet this long
+QUOTE_AFTER = 5  # replies further back than this many messages get a short quote
+
+
+def entity_md(e):
+    t, s = e.get("type"), e.get("text", "")
+    if not s.strip():
+        return s
+    if t == "bold":
+        return f"**{s}**"
+    if t == "italic":
+        return f"*{s}*"
+    if t == "strikethrough":
+        return f"~~{s}~~"
+    if t == "underline":
+        return f"__{s}__"
+    if t == "spoiler":
+        return f"||{s}||"
+    if t == "code":
+        return f"`{s}`"
+    if t == "pre":
+        return f"\n```{e.get('language', '')}\n{s}\n```\n"
+    if t == "text_link":
+        return f"[{s}]({e.get('href', '')})"
+    if t == "blockquote":
+        return "\n" + "\n".join("> " + l for l in s.split("\n")) + "\n"
+    if t == "custom_emoji":
+        return s  # fallback emoji char is already in text
+    return s  # plain, link, mention, hashtag, phone, email, ...
+
+
+def message_text(m):
+    ents = m.get("text_entities")
+    if ents is not None:
+        return "".join(entity_md(e) for e in ents).strip()
+    t = m.get("text", "")
+    if isinstance(t, list):
+        return "".join(x if isinstance(x, str) else x.get("text", "") for x in t).strip()
+    return t.strip()
+
+
+def plain_text(m):
+    t = m.get("text", "")
+    if isinstance(t, list):
+        t = "".join(x if isinstance(x, str) else x.get("text", "") for x in t)
+    return t
+
+
+def duration(sec):
+    sec = int(sec or 0)
+    return f"{sec // 60}:{sec % 60:02d}"
+
+
+def media_tag(m):
+    mt = m.get("media_type")
+    if mt == "sticker":
+        return f"[sticker {m.get('sticker_emoji', '')}]".replace(" ]", "]")
+    if mt == "voice_message":
+        return f"[voice message {duration(m.get('duration_seconds'))}]"
+    if mt == "video_message":
+        return f"[video circle {duration(m.get('duration_seconds'))}]"
+    if mt == "video_file":
+        return f"[video {duration(m.get('duration_seconds'))}]"
+    if mt == "animation":
+        return "[GIF]"
+    if mt == "audio_file":
+        who = " - ".join(x for x in (m.get("performer"), m.get("title")) if x)
+        return f"[audio{': ' + who if who else ''}]"
+    if "photo" in m:
+        return "[photo]"
+    if mt:
+        return f"[{mt}]"
+    if "file" in m:
+        return f"[file: {m.get('file_name', 'unnamed')}]"
+    if "poll" in m:
+        p = m["poll"]
+        opts = "; ".join(f"{a.get('text')} ({a.get('voters', 0)})" for a in p.get("answers", []))
+        return f"[poll: {p.get('question')} | {opts}]"
+    if "location_information" in m:
+        loc = m["location_information"]
+        return f"[location {loc.get('latitude')}, {loc.get('longitude')}]"
+    if "contact_information" in m:
+        c = m["contact_information"]
+        return f"[contact: {c.get('first_name', '')} {c.get('last_name', '')}]".replace(" ]", "]")
+    return ""
+
+
+def reactions_md(m):
+    out = []
+    for r in m.get("reactions", []):
+        kind = r.get("type")
+        label = r.get("emoji") if kind == "emoji" else "emoji" if kind == "custom_emoji" else "paid star" if kind == "paid" else kind
+        who = [x.get("from") for x in r.get("recent", []) if x.get("from")]
+        if who:
+            extra = r.get("count", len(who)) - len(who)
+            people = ", ".join(who) + (f" +{extra}" if extra > 0 else "")
+            out.append(f"{label} by {people}")
+        else:
+            out.append(f"{label} x{r.get('count', 1)}")
+    return "; ".join(out)
+
+
+def snippet(s, n=60):
+    s = re.sub(r"\s+", " ", s).strip()
+    return s if len(s) <= n else s[: n - 1].rstrip() + "…"
+
+
+def service_md(m):
+    action = (m.get("action") or "event").replace("_", " ")
+    actor = m.get("actor", "")
+    bits = [actor, action]
+    if m.get("title"):
+        bits.append(f'"{m["title"]}"')
+    if m.get("members"):
+        bits.append(", ".join(x for x in m["members"] if x))
+    if m.get("duration_seconds") is not None:
+        bits.append(duration(m["duration_seconds"]))
+    if m.get("discard_reason"):
+        bits.append(f"({m['discard_reason']})")
+    return "_" + " ".join(b for b in bits if b) + "_"
+
+
+def convert(data):
+    msgs = data.get("messages", [])
+    seq = {m["id"]: i + 1 for i, m in enumerate(msgs)}  # short ids: #1, #2, ...
+    by_id = {m["id"]: m for m in msgs}
+
+    senders = []
+    stats = defaultdict(int)
+    for m in msgs:
+        if m.get("type") == "message" and m.get("from"):
+            if m["from"] not in senders:
+                senders.append(m["from"])
+            stats[m["from"]] += 1
+
+    first = msgs[0]["date"] if msgs else ""
+    last = msgs[-1]["date"] if msgs else ""
+    name = data.get("name") or "Saved Messages"
+
+    lines = [
+        "---",
+        f"chat: {name}",
+        f"chat_type: {data.get('type', '')}",
+        "participants: " + ", ".join(f"{s} ({stats[s]} msgs)" for s in senders),
+        f"messages: {len(msgs)}",
+        f"from: {first.replace('T', ' ')}",
+        f"to: {last.replace('T', ' ')}",
+        "timezone: local time of the device that exported the chat",
+        "---",
+        "",
+        "Format: `#N HH:MM Sender: text`, one message per line.",
+        "`↪ #K` = reply to message #K; replies to older messages add a short «quote» of #K in parentheses.",
+        "`(edited)` = edited later. Indented `reactions:` line lists who reacted with what.",
+        "`[sticker 🐈]`, `[photo]`, etc. stand in for media that isn't included.",
+        "",
+    ]
+
+    cur_day = None
+    prev_dt = None
+    for m in msgs:
+        dt = datetime.fromisoformat(m["date"])
+        day = dt.date()
+        if day != cur_day:
+            lines += ["", f"## {day.isoformat()} ({WEEKDAYS[dt.weekday()]})", ""]
+            cur_day = day
+        elif prev_dt and (dt - prev_dt).total_seconds() >= GAP_MINUTES * 60:
+            hrs = (dt - prev_dt).total_seconds() / 3600
+            lines += [f"_… {hrs:.0f}h later …_", ""]
+        prev_dt = dt
+        if lines[-1] != "":
+            lines.append("")  # blank line between messages
+
+        n = seq[m["id"]]
+        hhmm = dt.strftime("%H:%M")
+
+        if m.get("type") == "service":
+            lines.append(f"#{n} {hhmm} {service_md(m)}")
+            continue
+
+        head = f"#{n} {hhmm} {m.get('from') or 'Unknown'}"
+        meta = []
+        if m.get("forwarded_from"):
+            meta.append(f"forwarded from {m['forwarded_from']}")
+        if m.get("via_bot"):
+            meta.append(f"via {m['via_bot']}")
+        # Telegram bumps "edited" when someone reacts; only keep real edits.
+        rx_times = {x.get("date") for r in m.get("reactions", []) for x in r.get("recent", [])}
+        if m.get("edited") and m["edited"] not in rx_times:
+            meta.append("edited")
+        if meta:
+            head += " (" + ", ".join(meta) + ")"
+
+        rid = m.get("reply_to_message_id")
+        if rid:
+            if rid in by_id:
+                r = by_id[rid]
+                head += f" ↪ #{seq[rid]}"
+                # Nearby targets are easy to find by number; quote only far-back ones.
+                if n - seq[rid] > QUOTE_AFTER:
+                    quote = snippet(plain_text(r), 40) or media_tag(r)
+                    head += f" ({r.get('from', '')}: «{quote}»)"
+            else:
+                head += " ↪ (message not in export)"
+
+        body = " ".join(x for x in (media_tag(m), message_text(m)) if x)
+        if "\n" in body:
+            body_lines = body.split("\n")
+            lines.append(f"{head}: {body_lines[0]}")
+            lines += ["    " + l if l else "" for l in body_lines[1:]]
+        else:
+            lines.append(f"{head}: {body}")
+
+        rx = reactions_md(m)
+        if rx:
+            lines.append(f"    reactions: {rx}")
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("input", type=Path)
+    ap.add_argument("-o", "--output", type=Path)
+    a = ap.parse_args()
+    data = json.loads(a.input.read_text(encoding="utf-8"))
+    out = a.output
+    if not out:
+        safe = re.sub(r'[\\/:*?"<>|]+', "_", data.get("name") or "chat").strip() or "chat"
+        out = a.input.parent / f"{safe}.md"
+    out.write_text(convert(data), encoding="utf-8")
+    print(out)
+
+
+if __name__ == "__main__":
+    main()

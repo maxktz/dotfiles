@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Two machines (clones a and b) of one repo, synced with bin/dotfiles-sync. Run by hand after changing it.
+set -uo pipefail
+S="$(cd "$(dirname "$0")" && pwd)/dotfiles-sync"; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; N=0; BAD=0
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+run() { DOTFILES_SYNC_REPO="$T/$1" DOTFILES_SYNC_STATE="$T/state-$1" DOTFILES_SYNC_QUIET="${Q:-0}" DOTFILES_SYNC_HOST="$1" /bin/bash "$S" > "$T/out" 2>&1; }
+ok() { N=$((N + 1)); if eval "$2"; then echo "ok   $1"; else BAD=$((BAD + 1)); echo "FAIL $1"; sed 's/^/     /' "$T/out"; fi; }
+fresh() {
+  rm -rf "$T"/{o,a,b,state-a,state-b}; git init -q --bare -b main "$T/o"; git clone -q "$T/o" "$T/a" 2>/dev/null
+  (cd "$T/a" && git checkout -q -b main 2>/dev/null; printf '1\n2\n3\n4\n5\n6\n7\n8\n9\n' > f; echo x > g; mkdir cockpit; echo code > cockpit/c; echo 'cockpit/' > .autobackup-ignore; git add -A; git commit -qm one; git push -qu origin main)
+  git clone -q "$T/o" "$T/b"
+}
+same() { [[ "$(git -C "$T/a" rev-parse HEAD)" == "$(git -C "$T/b" rev-parse HEAD)" && "$(git -C "$T/a" rev-parse HEAD)" == "$(git -C "$T/o" rev-parse main)" ]]; }
+clean() { [[ -z "$(git -C "$T/$1" status --porcelain)" ]]; }
+
+fresh; sed -i.k 's/^1$/one/' "$T/a/f"; rm "$T/a/f.k"; run a; run b
+ok 'an edit on one reaches the other' 'same && clean a && clean b && grep -q one "$T/b/f"'
+fresh; echo new > "$T/a/n"; rm "$T/a/g"; run a; run b
+ok 'new and deleted files too' 'same && [[ -f $T/b/n && ! -e $T/b/g ]]'
+fresh; echo y >> "$T/a/g"; Q=600 run a
+ok 'a fresh edit waits' '! clean a && [[ $(git -C "$T/a" rev-list --count HEAD) == 1 ]]'
+fresh; echo y >> "$T/a/cockpit/c"; run a
+ok 'code in cockpit is never committed by itself' '! clean a && [[ $(git -C "$T/a" rev-list --count HEAD) == 1 ]]'
+fresh; echo a > "$T/a/n1"; run a; echo b > "$T/b/n2"; run b; run a
+ok 'both changed different files: both get both' 'same && clean a && clean b && [[ -f $T/a/n2 && -f $T/b/n1 ]]'
+fresh; sed -i.k 's/^1$/one/' "$T/a/f"; rm "$T/a/f.k"; run a; sed -i.k 's/^9$/nine/' "$T/b/f"; rm "$T/b/f.k"; run b; run a
+ok 'both changed one file in different places' 'same && grep -q one "$T/b/f" && grep -q nine "$T/a/f"'
+fresh; sed -i.k 's/^1$/one/' "$T/a/f"; rm "$T/a/f.k"; run a; sed -i.k 's/^9$/nine/' "$T/b/f"; rm "$T/b/f.k"; Q=600 run b
+ok 'an uncommitted edit is kept and merged by a pull' 'same && grep -q one "$T/b/f" && grep -q nine "$T/b/f" && [[ $(git -C "$T/b" status --porcelain) == " M f" ]]'
+fresh; echo z >> "$T/a/cockpit/c"; git -C "$T/a" commit -qam code; run a; echo mine >> "$T/b/g"; echo y > "$T/b/cockpit/new"; Q=600 run b
+ok 'uncommitted code and other edits stay put' 'same && grep -q mine "$T/b/g" && [[ -f $T/b/cockpit/new ]] && grep -q z "$T/b/cockpit/c"'
+fresh; mkdir "$T/a/d"; echo same > "$T/a/d/copied"; run a; mkdir "$T/b/d"; echo same > "$T/b/d/copied"; Q=600 run b
+ok 'a file copied over by hand (untracked, the same) is no obstacle' 'same && clean b'
+fresh; sed -i.k 's/^1$/one/' "$T/a/f"; rm "$T/a/f.k"; run a; sed -i.k 's/^1$/uno/' "$T/b/f"; rm "$T/b/f.k"; before=$(git -C "$T/b" rev-parse HEAD); Q=600 run b
+ok 'a real conflict: nothing touched, said so' 'grep -q uno "$T/b/f" && ! grep -q "<<<<" "$T/b/f" && [[ $(git -C "$T/b" rev-parse HEAD) == $before ]] && grep -q "^fail .* conflict .* f" "$T/state-b/status"'
+run b; ok 'committed conflict: nothing touched either' 'grep -q uno "$T/b/f" && ! grep -q "<<<<" "$T/b/f" && grep -q "^fail .* conflict" "$T/state-b/status"'
+sed -i.k 's/^uno$/one/' "$T/b/f"; rm "$T/b/f.k"; run b; run a
+ok 'once fixed it goes on' 'same && grep -q "^ok" "$T/state-b/status"'
+fresh; echo untracked-other > "$T/b/n"; echo n > "$T/a/n"; run a; Q=600 run b
+ok 'untracked and different: nothing lost' '[[ $(cat "$T/b/n") == untracked-other ]] && grep -q "^fail .* conflict" "$T/state-b/status"'
+fresh; mkdir -p "$T/a/.git/hooks"; printf '#!/bin/sh\necho secret found; exit 1\n' > "$T/a/.git/hooks/pre-commit"; chmod +x "$T/a/.git/hooks/pre-commit"; echo k > "$T/a/n"; echo q > "$T/b/m"; run b; run a
+ok 'a refused commit (secret): still pulls, says so, unstaged' '[[ -f $T/a/m ]] && grep -q "^fail .* commit" "$T/state-a/status" && [[ $(git -C "$T/a" status --porcelain) == "?? n" ]]'
+fresh; mkdir -p "$T/state-a"; git -C "$T/a" remote set-url origin "$T/none"; run a
+ok 'no network' 'grep -q "^fail .* network" "$T/state-a/status"'
+printf 'fail 1 2 conflict x\n' > "$T/state-a/status"; run a
+ok 'a long failure notifies (Mac)' '[[ $(uname) != Darwin ]] || grep -q NOTIFY "$T/out"'
+fresh; mkdir -p "$T/state-a/lock"; echo y >> "$T/a/g"; run a
+ok 'one run at a time' '! clean a'
+touch -t 202001010000 "$T/state-a/lock"; run a; ok 'a stale lock is taken over' 'clean a'
+echo "$((N - BAD)) of $N ok"; [[ $BAD == 0 ]]

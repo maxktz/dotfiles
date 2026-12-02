@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "hooks": {
+    "workspaceOpen": [
+      {
+        "command": "./hooks/worktree-session-setup.sh",
+        "timeout": 900
+      }
+    ],
+    "sessionStart": [
+      {
+        "command": "./hooks/worktree-session-setup.sh",
+        "timeout": 900
+      }
+    ]
+  }
+}

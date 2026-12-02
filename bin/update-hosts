@@ -1,0 +1,343 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROGRAM_NAME="$(basename "$0")"
+SOURCE_URL="https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn-only/hosts"
+MINIMUM_BLOCKED_HOSTS=40000
+MAXIMUM_BLOCKED_HOSTS=500000
+BEGIN_MARKER="# BEGIN DOTFILES STEVENBLACK PORN BLOCKLIST"
+END_MARKER="# END DOTFILES STEVENBLACK PORN BLOCKLIST"
+
+die() {
+  printf '%s: error: %s\n' "$PROGRAM_NAME" "$*" >&2
+  exit 1
+}
+
+resolve_script_path() {
+  local source_path="${BASH_SOURCE[0]}"
+  local source_directory link_target
+
+  while [[ -L "$source_path" ]]; do
+    source_directory="$(cd -P "$(dirname "$source_path")" && pwd)"
+    link_target="$(readlink "$source_path")"
+    if [[ "$link_target" == /* ]]; then
+      source_path="$link_target"
+    else
+      source_path="$source_directory/$link_target"
+    fi
+  done
+
+  source_directory="$(cd -P "$(dirname "$source_path")" && pwd)"
+  printf '%s/%s\n' "$source_directory" "$(basename "$source_path")"
+}
+
+SCRIPT_PATH="$(resolve_script_path)"
+DOTFILES_ROOT="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd -P)"
+HOSTS_CONFIG_DIR="$DOTFILES_ROOT/tools/hosts"
+BASE_HOSTS="$HOSTS_CONFIG_DIR/base.hosts"
+ALLOWLIST="$HOSTS_CONFIG_DIR/allowlist.txt"
+GENERATED_DIR="$HOSTS_CONFIG_DIR/generated"
+GENERATED_HOSTS="$GENERATED_DIR/hosts"
+UPSTREAM_CACHE="$GENERATED_DIR/upstream.hosts"
+GUARD_SOURCE="$HOSTS_CONFIG_DIR/hosts-guard"
+GUARD_PATH="/usr/local/libexec/hosts-guard"
+GUARD_LABEL="local.hosts-guard"
+GUARD_PLIST_SOURCE="$HOSTS_CONFIG_DIR/$GUARD_LABEL.plist"
+GUARD_PLIST_PATH="/Library/LaunchDaemons/$GUARD_LABEL.plist"
+SYSTEM_HOSTS="/private/etc/hosts"
+
+usage() {
+  cat <<EOF
+Usage: $PROGRAM_NAME <command>
+
+Commands:
+  build    Generate the combined hosts file from the cached blocklist.
+  install  Build, then install the blocklist and the hosts-guard daemon with sudo.
+  refresh  Download the latest blocklist, then install.
+  status   Show the installed blocklist, guard state, and recent unlocks.
+  unlock   Earn a temporary unlock (active wait, then 15 minutes unblocked).
+  lock     End an active unlock now.
+  help     Show this help.
+EOF
+}
+
+require_command() {
+  command -v "$1" >/dev/null 2>&1 || die "required command not found: $1"
+}
+
+validate_base_hosts() {
+  [[ -r "$BASE_HOSTS" ]] || die "missing tracked base file: $BASE_HOSTS"
+  [[ -r "$ALLOWLIST" ]] || die "missing tracked allowlist: $ALLOWLIST"
+  grep -Eq '^127\.0\.0\.1[[:space:]]+localhost([[:space:]]|$)' "$BASE_HOSTS" ||
+    die "base.hosts is missing the IPv4 localhost record"
+  grep -Eq '^::1[[:space:]]+localhost([[:space:]]|$)' "$BASE_HOSTS" ||
+    die "base.hosts is missing the IPv6 localhost record"
+  if grep -Fq "$BEGIN_MARKER" "$BASE_HOSTS" || grep -Fq "$END_MARKER" "$BASE_HOSTS"; then
+    die "base.hosts must not contain generated blocklist markers"
+  fi
+
+  awk '
+    {
+      line = $0
+      sub(/[[:space:]]*#.*/, "", line)
+      gsub(/^[[:space:]]+/, "", line)
+      gsub(/[[:space:]]+$/, "", line)
+      line = tolower(line)
+      if (line != "" && !(line ~ /^[a-z0-9][a-z0-9._-]*[a-z0-9]$/ && line ~ /\./ && line !~ /\.\./)) {
+        printf "Invalid allowlist domain on line %d: %s\n", FNR, line > "/dev/stderr"
+        invalid = 1
+      }
+    }
+    END { exit invalid }
+  ' "$ALLOWLIST" || die "allowlist validation failed"
+}
+
+make_temp_directory() {
+  local temp_root="${TMPDIR:-/tmp}"
+  mktemp -d "${temp_root%/}/dotfiles-hosts.XXXXXX"
+}
+
+block_entry_count() {
+  awk '$1 == "0.0.0.0" { count++ } END { print count + 0 }' "$1"
+}
+
+# Keep only well-formed `0.0.0.0 hostname` records, one per line.
+normalize_upstream() {
+  LC_ALL=C awk '
+    $1 == "0.0.0.0" {
+      for (field = 2; field <= NF; field++) {
+        if ($field ~ /^#/) {
+          break
+        }
+        host = tolower($field)
+        if (host ~ /^[a-z0-9][a-z0-9._-]*[a-z0-9]$/ && host ~ /\./ && host !~ /\.\./) {
+          print "0.0.0.0 " host
+        }
+      }
+    }
+  ' "$1" | LC_ALL=C sort -u > "$2"
+}
+
+check_normalized_count() {
+  local normalized_count
+  normalized_count="$(block_entry_count "$1")"
+  if ((normalized_count < MINIMUM_BLOCKED_HOSTS || normalized_count > MAXIMUM_BLOCKED_HOSTS)); then
+    die "refusing unexpected blocklist size: $normalized_count entries"
+  fi
+}
+
+download_upstream() {
+  local temp_directory raw_file normalized_file
+
+  require_command curl
+  mkdir -p "$GENERATED_DIR"
+  temp_directory="$(make_temp_directory)"
+  trap 'rm -rf "$temp_directory"' RETURN
+  raw_file="$temp_directory/upstream.hosts"
+  normalized_file="$temp_directory/normalized.hosts"
+
+  printf 'Downloading %s\n' "$SOURCE_URL"
+  curl \
+    --fail \
+    --location \
+    --silent \
+    --show-error \
+    --retry 3 \
+    --connect-timeout 15 \
+    --max-time 120 \
+    --output "$raw_file" \
+    "$SOURCE_URL"
+
+  [[ -s "$raw_file" ]] || die "downloaded blocklist is empty"
+  normalize_upstream "$raw_file" "$normalized_file"
+  check_normalized_count "$normalized_file"
+
+  mv "$raw_file" "$UPSTREAM_CACHE"
+  trap - RETURN
+  rm -rf "$temp_directory"
+  printf 'Cached %s\n' "$UPSTREAM_CACHE"
+}
+
+build_hosts() {
+  local temp_directory normalized_file filtered_file candidate_file
+  local raw_hash filtered_count
+
+  validate_base_hosts
+  require_command shasum
+
+  if [[ ! -s "$UPSTREAM_CACHE" ]]; then
+    printf 'No cached blocklist yet.\n'
+    download_upstream
+  fi
+
+  mkdir -p "$GENERATED_DIR"
+  temp_directory="$(make_temp_directory)"
+  trap 'rm -rf "$temp_directory"' RETURN
+  normalized_file="$temp_directory/normalized.hosts"
+  filtered_file="$temp_directory/filtered.hosts"
+  candidate_file="$temp_directory/hosts"
+
+  raw_hash="$(shasum -a 256 "$UPSTREAM_CACHE" | awk '{ print $1 }')"
+  normalize_upstream "$UPSTREAM_CACHE" "$normalized_file"
+  check_normalized_count "$normalized_file"
+
+  LC_ALL=C awk '
+    NR == FNR {
+      line = $0
+      sub(/[[:space:]]*#.*/, "", line)
+      gsub(/^[[:space:]]+/, "", line)
+      gsub(/[[:space:]]+$/, "", line)
+      line = tolower(line)
+      if (line != "") {
+        allowed[line] = 1
+      }
+      next
+    }
+    {
+      host = $2
+      suffix = host
+      skip = 0
+      while (suffix != "") {
+        if (suffix in allowed) {
+          skip = 1
+          break
+        }
+        dot = index(suffix, ".")
+        if (dot == 0) {
+          break
+        }
+        suffix = substr(suffix, dot + 1)
+      }
+      if (!skip) {
+        print
+      }
+    }
+  ' "$ALLOWLIST" "$normalized_file" > "$filtered_file"
+
+  filtered_count="$(block_entry_count "$filtered_file")"
+  if ((filtered_count < MINIMUM_BLOCKED_HOSTS)); then
+    die "allowlist removed too many entries: only $filtered_count remain"
+  fi
+
+  {
+    sed -e '${/^$/d;}' "$BASE_HOSTS"
+    printf '\n%s\n' "$BEGIN_MARKER"
+    printf '# Source: %s\n' "$SOURCE_URL"
+    printf '# Source SHA-256: %s\n' "$raw_hash"
+    printf '# Blocked hosts: %s\n' "$filtered_count"
+    cat "$filtered_file"
+    printf '%s\n' "$END_MARKER"
+  } > "$candidate_file"
+
+  chmod 0644 "$candidate_file"
+  mv "$candidate_file" "$GENERATED_HOSTS"
+  trap - RETURN
+  rm -rf "$temp_directory"
+
+  printf 'Generated %s with %s blocked hosts.\n' "$GENERATED_HOSTS" "$filtered_count"
+}
+
+install_guard() {
+  [[ -r "$GENERATED_HOSTS" ]] || die "missing generated file: $GENERATED_HOSTS"
+
+  printf 'macOS will request administrator approval to install the blocklist.\n'
+  sudo -v
+  sudo /usr/bin/install -d -o root -g wheel -m 0755 "$(dirname "$GUARD_PATH")"
+  if ! cmp -s "$GUARD_SOURCE" "$GUARD_PATH"; then
+    sudo /usr/bin/install -o root -g wheel -m 0755 "$GUARD_SOURCE" "$GUARD_PATH"
+    printf 'Installed %s\n' "$GUARD_PATH"
+  fi
+
+  sudo "$GUARD_PATH" load "$GENERATED_HOSTS"
+
+  if ! cmp -s "$GUARD_PLIST_SOURCE" "$GUARD_PLIST_PATH"; then
+    sudo /usr/bin/install -o root -g wheel -m 0644 "$GUARD_PLIST_SOURCE" "$GUARD_PLIST_PATH"
+    sudo launchctl bootout "system/$GUARD_LABEL" 2>/dev/null || true
+    printf 'Installed %s\n' "$GUARD_PLIST_PATH"
+  fi
+  if ! guard_loaded; then
+    sudo launchctl bootstrap system "$GUARD_PLIST_PATH"
+    printf 'Started the %s daemon.\n' "$GUARD_LABEL"
+  fi
+}
+
+guard_loaded() {
+  launchctl print "system/$GUARD_LABEL" >/dev/null 2>&1
+}
+
+show_status() {
+  local installed_count
+  installed_count="$(awk -v begin="$BEGIN_MARKER" -v end="$END_MARKER" '
+    $0 == begin { managed = 1; next }
+    $0 == end { managed = 0 }
+    managed && $1 == "0.0.0.0" { count++ }
+    END { print count + 0 }
+  ' "$SYSTEM_HOSTS")"
+
+  if ((installed_count > 0)); then
+    printf 'Installed managed block entries: %s\n' "$installed_count"
+  else
+    printf 'Installed managed block entries: none\n'
+  fi
+
+  if [[ ! -f "$GENERATED_HOSTS" ]]; then
+    printf 'Generated file: missing (run `%s build`)\n' "$PROGRAM_NAME"
+  elif cmp -s "$GENERATED_HOSTS" "$SYSTEM_HOSTS"; then
+    printf 'Status: installed file matches the generated file.\n'
+  else
+    printf 'Status: installed file differs from the generated file.\n'
+  fi
+
+  if [[ ! -x "$GUARD_PATH" ]]; then
+    printf 'Guard: not installed (run `%s install`)\n' "$PROGRAM_NAME"
+    return
+  fi
+  if ! guard_loaded; then
+    printf 'Guard daemon: not running\n'
+  fi
+  "$GUARD_PATH" status
+}
+
+main() {
+  local command_name="${1:-help}"
+
+  if [[ "$(id -u)" == "0" ]]; then
+    die "run this script as your normal user; it invokes sudo only when required"
+  fi
+
+  case "$command_name" in
+    build)
+      build_hosts
+      ;;
+    install)
+      build_hosts
+      install_guard
+      ;;
+    refresh)
+      download_upstream
+      build_hosts
+      install_guard
+      ;;
+    status)
+      validate_base_hosts
+      show_status
+      ;;
+    unlock)
+      [[ -x "$GUARD_PATH" ]] || die "guard is not installed"
+      exec sudo "$GUARD_PATH" unlock
+      ;;
+    lock)
+      [[ -x "$GUARD_PATH" ]] || die "guard is not installed"
+      exec sudo "$GUARD_PATH" lock
+      ;;
+    help | --help | -h)
+      usage
+      ;;
+    *)
+      usage >&2
+      die "unknown command: $command_name"
+      ;;
+  esac
+}
+
+main "$@"

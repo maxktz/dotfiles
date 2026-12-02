@@ -1,0 +1,7 @@
+{
+	"app.exit": "ctrl+c",
+	"app.clear": [],
+	"tui.input.copy": [],
+	"app.thinking.cycle": "ctrl+t",
+	"app.thinking.toggle": []
+}

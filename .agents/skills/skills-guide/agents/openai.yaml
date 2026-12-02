@@ -1,0 +1,7 @@
+interface:
+  display_name: Skills Guide
+  short_description: Manage your personal skill sources
+  default_prompt: Use $skills-guide to create, install, or toggle one of my
+    personal agent skills.
+policy:
+  allow_implicit_invocation: false

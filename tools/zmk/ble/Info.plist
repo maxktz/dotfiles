@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>dev.maxktz.zmk-ble</string>
+  <key>CFBundleName</key><string>zmk-ble</string>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>Edit the keymap of a ZMK keyboard over Bluetooth.</string>
+</dict>
+</plist>

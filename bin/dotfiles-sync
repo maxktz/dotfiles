@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# Keep the Mac's and the devbox's dotfiles the same, through GitHub: a change made on one reaches the other.
+#   dotfiles-sync           commit this machine's edits, take the other's, push, re-link with `mise dot apply`; every 10 min
+#                           via launchd (Mac) or a systemd timer (devbox), see mise.toml
+#   dotfiles-sync --push    push this machine's commits, then ask devbox to pull right away (git post-commit hook)
+#   dotfiles-sync --status  how the last run here went, one line
+# Edits are committed once no edited file has changed for 10 min, so nothing half-written goes out; code in cockpit/
+# (.autobackup-ignore) only when someone commits it. Uncommitted edits never stop a pull: where the other machine changed
+# the same file, both changes are merged. Only a real conflict stops it, with nothing touched, and then it says so: a
+# notification on the Mac, also for the devbox, after 30 min (a network problem: after a day).
+# When a pull changes cockpit/ck, it rebuilds ck and restarts its login service (dev.mise.ck).
+# Test: bin/dotfiles-sync.test
+set -uo pipefail
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH:$HOME/.local/share/mise/shims" GIT_TERMINAL_PROMPT=0 LC_ALL=C
+REPO="${DOTFILES_SYNC_REPO:-$HOME/dotfiles}"
+STATE="${DOTFILES_SYNC_STATE:-$HOME/.local/state/dotfiles-sync}"
+QUIET="${DOTFILES_SYNC_QUIET:-600}"
+HOST="${DOTFILES_SYNC_HOST:-$(hostname -s)}"
+cd "$REPO" || exit 1
+mkdir -p "$STATE"
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
+mac() { [[ "$(uname)" == Darwin ]]; }
+live() { [[ -z "${DOTFILES_SYNC_REPO:-}" ]]; }   # not a test
+mtime() { if mac; then stat -f %m "$1" 2>/dev/null; else stat -c %Y "$1" 2>/dev/null; fi; }
+
+# <state dir>/status: "<ok|fail> <epoch of the first run in this state> <epoch of the last run> <kind> <message>"
+read_status() { was=ok since=0 last=0 kind=- msg=; [[ -f "$STATE/status" ]] && read -r was since last kind msg < "$STATE/status"; }
+status() {  # status ok|fail kind message
+  local now; now=$(date +%s); read_status
+  [[ "$was" == "$1" && "$since" != 0 ]] || since=$now
+  printf '%s %s %s %s %s\n' "$1" "$since" "$now" "$2" "$3" > "$STATE/status.tmp" && mv "$STATE/status.tmp" "$STATE/status"
+}
+fail() { log "$2"; status fail "$1" "$2"; alert; exit 1; }
+
+notify() {  # notify <key> <message>: at most every 6 h per key
+  local f="$STATE/notified-$1" now; now=$(date +%s)
+  [[ -f "$f" ]] && (( now - $(mtime "$f") < 21600 )) && return
+  touch "$f"
+  if live; then osascript -e "display notification \"${2//\"/}\" with title \"Dotfiles aren't syncing\" sound name \"Basso\"" >/dev/null 2>&1; else echo "NOTIFY $2"; fi
+}
+bad() {  # bad <status line>: what to say when it has been failing too long
+  local s f l k m now limit=1800; read -r s f l k m <<< "$1"; now=$(date +%s)
+  [[ -n "$s" ]] || return 0
+  if [[ "$s" != fail ]]; then (( now - l > 7200 )) && echo "no run for $(( (now - l) / 3600 )) h"; return 0; fi
+  [[ "$k" == network ]] && limit=86400
+  (( now - f > limit )) && echo "$m"
+  return 0
+}
+alert() {  # the Mac tells the user, about both machines
+  mac || return 0
+  local m; [[ -f "$STATE/status" ]] && m=$(bad "$(cat "$STATE/status")") && [[ -n "$m" ]] && notify mac "Mac: $m"
+  live || return 0
+  local d; d=$(ssh -o BatchMode=yes -o ConnectTimeout=5 devbox 'cat ~/.local/state/dotfiles-sync/status' 2>/dev/null) || return 0
+  m=$(bad "$d"); [[ -z "$m" ]] || notify devbox "Devbox: $m"
+}
+
+rebuild_ck() {  # rebuild_ck <old-rev>: rebuild and restart ck if cockpit/ck changed since <old-rev>
+  git diff --quiet "$1" HEAD -- cockpit/ck && return 0
+  local go; go="$(mise where go 2>/dev/null)/bin/go"
+  (cd cockpit/ck && env -u GOROOT -u GOTOOLDIR -u GOBIN "$go" build -o bin/ck.sync . && mv -f bin/ck.sync bin/ck) 2>&1 | tail -5
+  [[ ${PIPESTATUS[0]} == 0 ]] || { log "ck build failed"; return 1; }
+  if mac; then launchctl kickstart -k "gui/$(id -u)/dev.mise.ck" 2>&1; else systemctl --user restart dev.mise.ck 2>&1; fi
+  log "rebuilt and restarted ck"
+}
+
+link_ck() {  # the names ck goes by; one that's new comes with a pull
+  local n to="$HOME/dotfiles/cockpit/ck/bin/ck"
+  for n in ck mdev shot; do [[ ! -x "$to" || "$(readlink "$HOME/.local/bin/$n")" == "$to" ]] || ln -sfn "$to" "$HOME/.local/bin/$n"; done
+}
+
+edited() { { git diff --name-only -z HEAD; git ls-files -o --exclude-standard -z; } | tr '\0' '\n' | sort -u; }
+
+commit_edits() {
+  local spec=(. ':(exclude)macos/app-prefs') p f t newest=0
+  if [[ -f .autobackup-ignore ]]; then
+    while IFS= read -r p; do p="${p%%#*}"; p="${p//[[:space:]]/}"; [[ -n "$p" ]] && spec+=(":(exclude)$p"); done < .autobackup-ignore
+  fi
+  local names; names=$({ git diff --name-only -z HEAD -- "${spec[@]}"; git ls-files -o --exclude-standard -z -- "${spec[@]}"; } | tr '\0' '\n' | sort -u)
+  [[ -n "$names" ]] || return 0
+  git diff --cached --quiet || return 0   # someone is putting a commit together
+  while IFS= read -r f; do t=$(mtime "$f"); [[ -n "$t" ]] && (( t > newest )) && newest=$t; done <<< "$names"
+  (( $(date +%s) - newest >= QUIET )) || return 0
+  git add -A -- "${spec[@]}" || return 1
+  if ! out=$(git commit -q -m "$HOST: $(head -3 <<< "$names" | paste -sd, - | sed 's/,/, /g')$( (( $(wc -l <<< "$names") > 3 )) && echo " and more")" 2>&1); then
+    git reset -q; log "commit refused: $(tail -3 <<< "$out" | tr '\n' ' ')"; return 1
+  fi
+  log "committed this machine's edits: $(git rev-parse --short HEAD)"
+}
+
+# Move HEAD to <target>, a descendant, keeping uncommitted edits. Nothing is touched unless all of it works.
+advance() {
+  local target=$1 tmp f base ours theirs conflict=
+  git merge -q --ff-only "$target" >/dev/null 2>&1 && return 0
+  tmp=$(mktemp -d "$STATE/merge.XXXXXX"); local n=0 files=()
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    base=$(git rev-parse -q --verify "HEAD:$f"); theirs=$(git rev-parse -q --verify "$target:$f")
+    if [[ ! -e "$f" || -z "$theirs" || -L "$f" ]]; then conflict+=" $f"; continue; fi
+    ours=$(git hash-object "$f"); n=$((n + 1))
+    cp -p "$f" "$tmp/$n.mine"
+    if [[ "$ours" == "$theirs" ]]; then cp -p "$f" "$tmp/$n.out"
+    elif [[ -z "$base" ]]; then conflict+=" $f"; continue
+    else
+      git cat-file blob "$base" > "$tmp/$n.base"; git cat-file blob "$theirs" > "$tmp/$n.theirs"; cp -p "$f" "$tmp/$n.out"
+      git merge-file -q "$tmp/$n.out" "$tmp/$n.base" "$tmp/$n.theirs" || { conflict+=" $f"; continue; }
+    fi
+    files+=("$n:$f:$base")
+  done < <(comm -12 <(edited) <(git diff --name-only --no-renames -z HEAD "$target" | tr '\0' '\n' | sort -u))
+  if [[ -n "$conflict" ]]; then rm -rf "$tmp"; CONFLICT=$conflict; return 1; fi
+  local e i rc=0
+  for e in ${files[@]+"${files[@]}"}; do i=${e%%:*}; f=${e#*:}; f=${f%:*}
+    if [[ -n "${e##*:}" ]]; then git checkout -q HEAD -- "$f"; else rm -f "$f"; fi
+  done
+  git merge -q --ff-only "$target" 2>&1 || rc=1
+  for e in ${files[@]+"${files[@]}"}; do i=${e%%:*}; f=${e#*:}; f=${f%:*}
+    if [[ $rc == 0 ]]; then cat "$tmp/$i.out" > "$f"; else mkdir -p "$(dirname "$f")"; cp -p "$tmp/$i.mine" "$f"; fi
+  done
+  if [[ $rc == 0 ]]; then rm -rf "$tmp"; else CONFLICT=" (git refused; copies in $tmp)"; fi
+  return $rc
+}
+
+case "${1:-}" in
+  --status) cat "$STATE/status" 2>/dev/null || echo "never run"; exit 0 ;;
+  --push)
+    git push -q origin HEAD 2>&1 && log "pushed $(git rev-parse --short HEAD)"
+    if mac; then ssh -o BatchMode=yes -o ConnectTimeout=5 devbox '~/dotfiles/bin/dotfiles-sync' 2>&1 | sed 's/^/devbox: /'; fi
+    exit 0 ;;
+esac
+
+# one at a time
+if ! mkdir "$STATE/lock" 2>/dev/null; then
+  t=$(mtime "$STATE/lock"); (( $(date +%s) - ${t:-0} > 1800 )) || exit 0
+  rm -rf "$STATE/lock"; mkdir "$STATE/lock" 2>/dev/null || exit 0
+fi
+trap 'rm -rf "$STATE/lock"' EXIT
+gd=$(git rev-parse --git-dir)
+for f in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD; do
+  [[ ! -e "$gd/$f" ]] || fail repo "a git $f is unfinished in $REPO"
+done
+[[ "$(git symbolic-ref -q --short HEAD)" == main ]] || fail repo "$REPO isn't on main"
+
+refused=
+commit_edits || refused=1
+git fetch -q origin 2>&1 || fail network "can't reach GitHub"
+up=$(git rev-parse '@{u}') || fail repo "main has no upstream"
+old=$(git rev-parse HEAD)
+if [[ "$old" != "$up" ]]; then
+  target=$up
+  if git merge-base --is-ancestor "$up" HEAD; then target=
+  elif ! git merge-base --is-ancestor HEAD "$up"; then
+    tree=$(git merge-tree --write-tree HEAD "$up" 2>/dev/null) || fail conflict "both machines changed the same lines: $(git merge-tree --write-tree --name-only HEAD "$up" 2>/dev/null | sed -n '2,4p' | paste -sd' ' -)"
+    target=$(git commit-tree "$tree" -p HEAD -p "$up" -m "Merge the other machine's changes")
+  fi
+  if [[ -n "$target" ]]; then
+    CONFLICT=; advance "$target" || fail conflict "uncommitted edits conflict with the other machine's:$CONFLICT"
+    log "updated to $(git rev-parse --short HEAD)"
+  fi
+  if [[ "$(git rev-parse HEAD)" != "$up" ]]; then git push -q origin HEAD 2>&1 && log "pushed $(git rev-parse --short HEAD)"; fi
+  if live && [[ -n "$target" ]]; then
+    mise dot apply -y -q 2>&1
+    rebuild_ck "$old" || fail ck "ck doesn't build"
+  fi
+fi
+if live; then link_ck; fi
+[[ -z "$refused" ]] || fail commit "an edit couldn't be committed (a secret in it?): see the log"
+status ok - "in step at $(git rev-parse --short HEAD)"
+alert

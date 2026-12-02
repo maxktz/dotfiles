@@ -1,0 +1,264 @@
+#!/bin/bash
+# Root-side enforcer for the dotfiles hosts blocklist.
+# Installed to /usr/local/libexec/hosts-guard by `update-hosts install` and run by launchd.
+set -euo pipefail
+
+PROGRAM_NAME="hosts-guard"
+BEGIN_MARKER="# BEGIN DOTFILES STEVENBLACK PORN BLOCKLIST"
+END_MARKER="# END DOTFILES STEVENBLACK PORN BLOCKLIST"
+MINIMUM_BLOCKED_HOSTS=40000
+
+# Unlock friction. Each unlock in the last 24 hours adds WAIT_STEP_SECONDS to the next wait.
+BASE_WAIT_SECONDS=300
+WAIT_STEP_SECONDS=150
+MAXIMUM_WAIT_SECONDS=600
+UNLOCK_SECONDS=900
+ROUND_SECONDS=30
+ANSWER_TIMEOUT_SECONDS=45
+MINIMUM_REASON_LENGTH=15
+
+die() {
+  printf '%s: error: %s\n' "$PROGRAM_NAME" "$*" >&2
+  exit 1
+}
+
+# Test mode redirects every path under a scratch prefix, so it can never touch the real system.
+TEST_PREFIX="${HOSTS_GUARD_TEST_PREFIX:-}"
+if [[ -n "$TEST_PREFIX" ]]; then
+  [[ -d "$TEST_PREFIX" ]] || die "test prefix does not exist: $TEST_PREFIX"
+  BASE_WAIT_SECONDS="${HOSTS_GUARD_TEST_WAIT:-$BASE_WAIT_SECONDS}"
+  ROUND_SECONDS="${HOSTS_GUARD_TEST_ROUND:-$ROUND_SECONDS}"
+  ANSWER_TIMEOUT_SECONDS="${HOSTS_GUARD_TEST_TIMEOUT:-$ANSWER_TIMEOUT_SECONDS}"
+fi
+
+SYSTEM_HOSTS="$TEST_PREFIX/private/etc/hosts"
+STATE_DIR="$TEST_PREFIX/var/db/hosts-guard"
+BLOCKED_HOSTS="$STATE_DIR/blocked.hosts"
+UNLOCK_FILE="$STATE_DIR/unlock-until"
+UNLOCK_LOG="$STATE_DIR/unlocks.log"
+
+log() {
+  printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"
+}
+
+require_root() {
+  [[ -n "$TEST_PREFIX" || "$(id -u)" == "0" ]] || die "this command must run as root"
+}
+
+now() {
+  date +%s
+}
+
+unlocked_until() {
+  local until_epoch=0
+  if [[ -r "$UNLOCK_FILE" ]]; then
+    until_epoch="$(tr -cd '0-9' < "$UNLOCK_FILE")"
+  fi
+  printf '%s\n' "${until_epoch:-0}"
+}
+
+is_unlocked() {
+  (($(unlocked_until) > $(now)))
+}
+
+block_entry_count() {
+  awk -v begin="$BEGIN_MARKER" -v end="$END_MARKER" '
+    $0 == begin { managed = 1; next }
+    $0 == end { managed = 0 }
+    managed && $1 == "0.0.0.0" { count++ }
+    END { print count + 0 }
+  ' "$1"
+}
+
+validate_blocked_file() {
+  local file="$1" count
+  [[ -r "$file" ]] || die "blocklist is not readable: $file"
+  grep -Fxq "$BEGIN_MARKER" "$file" || die "blocklist is missing its begin marker"
+  grep -Fxq "$END_MARKER" "$file" || die "blocklist is missing its end marker"
+  grep -Eq '^127\.0\.0\.1[[:space:]]+localhost([[:space:]]|$)' "$file" ||
+    die "blocklist is missing the IPv4 localhost record"
+  count="$(block_entry_count "$file")"
+  ((count >= MINIMUM_BLOCKED_HOSTS)) || die "refusing blocklist with only $count entries"
+}
+
+install_system_hosts() {
+  local source_file="$1"
+  local temp_file="$SYSTEM_HOSTS.hosts-guard.$$"
+
+  cp "$source_file" "$temp_file"
+  chmod 0644 "$temp_file"
+  if [[ -z "$TEST_PREFIX" ]]; then
+    chown root:wheel "$temp_file"
+  fi
+  mv -f "$temp_file" "$SYSTEM_HOSTS"
+
+  if [[ -z "$TEST_PREFIX" ]]; then
+    /usr/bin/dscacheutil -flushcache
+    /usr/bin/killall -HUP mDNSResponder || true
+  fi
+}
+
+apply_blocklist() {
+  [[ -r "$BLOCKED_HOSTS" ]] || return 0
+  if ! cmp -s "$BLOCKED_HOSTS" "$SYSTEM_HOSTS"; then
+    install_system_hosts "$BLOCKED_HOSTS"
+    log "applied blocklist"
+  fi
+}
+
+# Everything above the managed section, without the blank separator line the builder adds.
+apply_base() {
+  local base_file="$STATE_DIR/base.hosts.$$"
+  awk -v begin="$BEGIN_MARKER" '$0 == begin { exit } { print }' "$BLOCKED_HOSTS" |
+    sed -e '${/^$/d;}' > "$base_file"
+  install_system_hosts "$base_file"
+  rm -f "$base_file"
+}
+
+recent_unlock_count() {
+  local since="$1"
+  [[ -r "$UNLOCK_LOG" ]] || { printf '0\n'; return; }
+  awk -F '\t' -v since="$since" '$1 >= since { count++ } END { print count + 0 }' "$UNLOCK_LOG"
+}
+
+format_duration() {
+  printf '%d:%02d' $(($1 / 60)) $(($1 % 60))
+}
+
+random_phrase() {
+  local letters="abcdefghjkmnpqrstuvwxyz" phrase="" index
+  for index in 1 2 3 4 5 6 7 8; do
+    phrase="$phrase${letters:RANDOM % ${#letters}:1}"
+    if ((index == 4)); then
+      phrase="$phrase-"
+    fi
+  done
+  printf '%s\n' "$phrase"
+}
+
+# Active wait: a new phrase every round. Missing one resets all progress.
+run_challenge() {
+  local required="$1" progress=0 round_start elapsed phrase answer
+
+  while ((progress < required)); do
+    round_start=$SECONDS
+    phrase="$(random_phrase)"
+    printf '\n[%s / %s] Type: %s\n' "$(format_duration "$progress")" "$(format_duration "$required")" "$phrase"
+    if ! read -r -t "$ANSWER_TIMEOUT_SECONDS" -p '> ' answer; then
+      printf '\nToo slow. Progress reset.\n'
+      progress=0
+      continue
+    fi
+    if [[ "$answer" != "$phrase" ]]; then
+      printf 'Wrong phrase. Try again.\n'
+      continue
+    fi
+    elapsed=$((SECONDS - round_start))
+    if ((elapsed < ROUND_SECONDS)); then
+      sleep $((ROUND_SECONDS - elapsed))
+    fi
+    progress=$((progress + ROUND_SECONDS))
+  done
+}
+
+command_enforce() {
+  require_root
+  if is_unlocked; then
+    return 0
+  fi
+  rm -f "$UNLOCK_FILE"
+  apply_blocklist
+}
+
+command_load() {
+  local source_file="${1:-}"
+  require_root
+  [[ -n "$source_file" ]] || die "usage: $PROGRAM_NAME load <generated-hosts-file>"
+  validate_blocked_file "$source_file"
+
+  mkdir -p "$STATE_DIR"
+  chmod 0755 "$STATE_DIR"
+  cp "$source_file" "$BLOCKED_HOSTS.tmp"
+  chmod 0644 "$BLOCKED_HOSTS.tmp"
+  mv -f "$BLOCKED_HOSTS.tmp" "$BLOCKED_HOSTS"
+  log "loaded blocklist with $(block_entry_count "$BLOCKED_HOSTS") entries"
+
+  if is_unlocked; then
+    printf 'Unlock is active; the blocklist returns when it expires.\n'
+  else
+    apply_blocklist
+  fi
+}
+
+command_lock() {
+  require_root
+  rm -f "$UNLOCK_FILE"
+  apply_blocklist
+  printf 'Blocklist is active.\n'
+}
+
+command_unlock() {
+  local current recent wait_seconds reason until_epoch
+  require_root
+  [[ -t 0 ]] || die "unlock must run in an interactive terminal"
+  [[ -r "$BLOCKED_HOSTS" ]] || die "no blocklist is loaded"
+
+  current="$(now)"
+  if is_unlocked; then
+    printf 'Already unlocked for %s.\n' "$(format_duration $(($(unlocked_until) - current)))"
+    return 0
+  fi
+
+  recent="$(recent_unlock_count $((current - 86400)))"
+  wait_seconds=$((BASE_WAIT_SECONDS + recent * WAIT_STEP_SECONDS))
+  if ((wait_seconds > MAXIMUM_WAIT_SECONDS)); then
+    wait_seconds=$MAXIMUM_WAIT_SECONDS
+  fi
+
+  printf 'Unlocks in the last 24 hours: %s\n' "$recent"
+  read -r -p 'Why do you need this? ' reason
+  reason="$(printf '%s' "$reason" | tr '\t\r\n' '   ')"
+  ((${#reason} >= MINIMUM_REASON_LENGTH)) || die "write a real reason (at least $MINIMUM_REASON_LENGTH characters)"
+
+  printf '\nStay here for %s. Type each phrase within %ss or progress resets. Ctrl-C to give up.\n' \
+    "$(format_duration "$wait_seconds")" "$ANSWER_TIMEOUT_SECONDS"
+  run_challenge "$wait_seconds"
+
+  current="$(now)"
+  until_epoch=$((current + UNLOCK_SECONDS))
+  mkdir -p "$STATE_DIR"
+  printf '%s\n' "$until_epoch" > "$UNLOCK_FILE"
+  printf '%s\t%s\t%s\n' "$current" "$wait_seconds" "$reason" >> "$UNLOCK_LOG"
+  chmod 0644 "$UNLOCK_FILE" "$UNLOCK_LOG"
+  apply_base
+  log "unlocked until $(date -r "$until_epoch" '+%H:%M')"
+  printf '\nUnlocked until %s. The blocklist returns automatically.\n' "$(date -r "$until_epoch" '+%H:%M')"
+}
+
+command_status() {
+  local current until_epoch
+  current="$(now)"
+  until_epoch="$(unlocked_until)"
+
+  if [[ ! -r "$BLOCKED_HOSTS" ]]; then
+    printf 'Guard: no blocklist loaded\n'
+  elif ((until_epoch > current)); then
+    printf 'Guard: unlocked for %s (until %s)\n' \
+      "$(format_duration $((until_epoch - current)))" "$(date -r "$until_epoch" '+%H:%M')"
+  elif cmp -s "$BLOCKED_HOSTS" "$SYSTEM_HOSTS"; then
+    printf 'Guard: blocking\n'
+  else
+    printf 'Guard: system hosts differs from the loaded blocklist (re-applied within 5 min)\n'
+  fi
+  printf 'Unlocks: %s in 24 hours, %s in 7 days\n' \
+    "$(recent_unlock_count $((current - 86400)))" "$(recent_unlock_count $((current - 604800)))"
+}
+
+case "${1:-}" in
+  enforce) command_enforce ;;
+  load) command_load "${2:-}" ;;
+  lock) command_lock ;;
+  unlock) command_unlock ;;
+  status) command_status ;;
+  *) die "usage: $PROGRAM_NAME {enforce|load <file>|lock|unlock|status}" ;;
+esac

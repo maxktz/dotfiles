@@ -1,0 +1,2 @@
+# Paths bin/git-autobackup leaves out of the daily auto-backup commit; they land only when committed by hand.
+cockpit/

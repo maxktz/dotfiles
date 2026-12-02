@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Save or restore macOS app preferences that live in ~/Library/Preferences, not in dotfiles.
+
+  app-prefs export   write each app's settings to macos/app-prefs/<domain>.plist (only when they changed)
+  app-prefs import   load saved settings for apps that have none yet (a fresh Mac); never overwrites
+
+Secrets (licenses, tokens) and volatile state (window frames, timestamps, update checks) are dropped,
+so the repo changes only when a real setting changes. Add apps to DOMAINS.
+"""
+import datetime, plistlib, re, subprocess, sys
+from pathlib import Path
+
+DOMAINS = [
+    "cc.ffitch.shottr",                # Shottr
+    "com.if.Amphetamine",              # Amphetamine
+    "com.crystalidea.macsfancontrol",  # Macs Fan Control
+]
+OUT = Path(__file__).resolve().parent.parent / "macos" / "app-prefs"
+SECRET = re.compile(r"licen|serial|token|secret|password|passwd|email|registr|activation|credential", re.I)
+VOLATILE = re.compile(r"^(NSWindow Frame|NSSplitView|NSTableView|NSToolbar|NSNavPanel|SU|MSAppCenter)|last|date|time|count|launch|version|uuid|session", re.I)
+
+
+def clean(prefs):
+    return {
+        k: v for k, v in prefs.items()
+        if not SECRET.search(k) and not VOLATILE.search(k) and not isinstance(v, (datetime.datetime, bytes))
+    }
+
+
+def read_domain(domain):
+    r = subprocess.run(["defaults", "export", domain, "-"], capture_output=True)
+    return plistlib.loads(r.stdout) if r.returncode == 0 and r.stdout else None
+
+
+def export():
+    OUT.mkdir(parents=True, exist_ok=True)
+    for domain in DOMAINS:
+        prefs = read_domain(domain)
+        if prefs is None:
+            continue
+        data = plistlib.dumps(clean(prefs), sort_keys=True)
+        path = OUT / f"{domain}.plist"
+        if not path.exists() or path.read_bytes() != data:
+            path.write_bytes(data)
+            print(f"saved {domain}")
+
+
+def import_():
+    for path in sorted(OUT.glob("*.plist")):
+        domain = path.stem
+        if read_domain(domain):
+            continue  # app already has settings on this Mac
+        subprocess.run(["defaults", "import", domain, str(path)], check=True)
+        print(f"restored {domain}")
+
+
+if __name__ == "__main__":
+    {"export": export, "import": import_}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: sys.exit(__doc__))()

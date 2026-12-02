@@ -1,0 +1,21 @@
+{
+  "$schema": "https://raw.githubusercontent.com/maxktz/one-theme/main/schemas/one-theme.config.schema.json",
+  "activeTheme": "tokyonight",
+  "apps": {
+    "neovim": {
+      "transparency": true
+    },
+    "herdr": {
+      "transparency": false
+    },
+    "ghostty": {},
+    "claude": {},
+    "codex": {
+      "previousTheme": "solarized-light"
+    },
+    "hrd-fork": {
+      "previousTheme": "tokyo-night",
+      "transparency": true
+    }
+  }
+}

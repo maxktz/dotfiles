@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Run a command with .env values from 1Password (files hold op:// references; maintained by env-sync).
+#   opr pnpm dev                           nearest .env or .env.local, from here up to the repo root
+#   opr --all pnpm dev                     every .env/.env.local in the repo (monorepo root runs)
+#   opr --env-file=.env.sandbox.local ...  a specific file
+# Repos whose tools read .env directly keep a generated .env instead (from a .env.op template; env-sync rewrites it).
+set -euo pipefail
+root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+files=()
+if [[ "${1:-}" == --all ]]; then
+  shift
+  while IFS= read -r f; do files+=("$f"); done < <(find "$root" \( -name node_modules -o -name .git -o -name .claude \) -prune -o -type f \( -name .env -o -name .env.local \) -print 2>/dev/null)
+elif [[ "${1:-}" == --env-file=* ]]; then
+  while [[ "${1:-}" == --env-file=* ]]; do files+=("${1#--env-file=}"); shift; done
+else
+  dir="$PWD"
+  while :; do
+    for f in "$dir/.env" "$dir/.env.local"; do [[ -f "$f" ]] && files+=("$f"); done
+    ((${#files[@]})) && break
+    [[ "$dir" == "$root" || "$dir" == / ]] && break
+    dir="$(dirname "$dir")"
+  done
+fi
+args=()
+for f in ${files[@]+"${files[@]}"}; do args+=("--env-file=$f"); done
+exec op run ${args[@]+"${args[@]}"} -- "$@"

@@ -1,0 +1,299 @@
+import { createRequire } from "node:module";
+import { dirname, join, relative, resolve, sep, isAbsolute } from "node:path";
+import { pathToFileURL } from "node:url";
+import { CustomEditor, type ExtensionAPI, type KeybindingsManager } from "@earendil-works/pi-coding-agent";
+import type { EditorTheme, TUI } from "@earendil-works/pi-tui";
+import { truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
+
+const RESET_BG = "\x1b[49m";
+const RESET_FG = "\x1b[39m";
+const OSC133_ZONE_START = "\x1b]133;A\x07";
+const OSC133_ZONE_END = "\x1b]133;B\x07";
+const OSC133_ZONE_FINAL = "\x1b]133;C\x07";
+
+function bgAnsiToFgAnsi(bgAnsi: string): string {
+	return bgAnsi.replace(/\x1b\[48;/g, "\x1b[38;").replace(/\x1b\[49m/g, "\x1b[39m");
+}
+
+function formatCwd(cwd: string): string {
+	const home = process.env.HOME || process.env.USERPROFILE;
+	if (!home) return cwd;
+
+	const resolvedCwd = resolve(cwd);
+	const resolvedHome = resolve(home);
+	const relativeToHome = relative(resolvedHome, resolvedCwd);
+	const isInsideHome =
+		relativeToHome === "" ||
+		(relativeToHome !== ".." && !relativeToHome.startsWith(`..${sep}`) && !isAbsolute(relativeToHome));
+	return isInsideHome ? (relativeToHome === "" ? "~" : `~${sep}${relativeToHome}`) : cwd;
+}
+
+function formatProvider(provider: string | undefined): string {
+	if (!provider) return "no provider";
+	if (provider === "vercel-ai-gateway") return "vercel";
+	if (provider === "openai-codex") return "codex";
+	return provider.toLowerCase();
+}
+
+function formatModel(modelId: string | undefined): string {
+	if (!modelId) return "no-model";
+	return modelId.split("/").pop() || modelId;
+}
+
+function thinkingColor(level: string): "thinkingOff" | "thinkingMinimal" | "thinkingLow" | "thinkingMedium" | "thinkingHigh" | "thinkingXhigh" {
+	switch (level) {
+		case "minimal":
+			return "thinkingMinimal";
+		case "low":
+			return "thinkingLow";
+		case "medium":
+			return "thinkingMedium";
+		case "high":
+			return "thinkingHigh";
+		case "xhigh":
+			return "thinkingXhigh";
+		default:
+			return "thinkingOff";
+	}
+}
+
+class SoftBlockEditor extends CustomEditor {
+	constructor(
+		tui: TUI,
+		theme: EditorTheme,
+		keybindings: KeybindingsManager,
+		private readonly dimFg: (text: string) => string,
+		private readonly dimBgAnsi: string,
+	) {
+		super(tui, theme, keybindings, { paddingX: 1 });
+	}
+
+	setPaddingX(_padding: number): void {
+		// Pi copies the default editor padding after construction; keep this skin at
+		// exactly 1 column regardless of the global editorPaddingX setting.
+		super.setPaddingX(1);
+	}
+
+	render(width: number): string[] {
+		const lines = super.render(width);
+		if (width <= 0 || lines.length === 0) return lines;
+
+		const edge = (glyph: "▄" | "▀") => this.dimFgTransparentBg(glyph.repeat(width));
+
+		// Replace the default horizontal borders. These rows keep terminal-default
+		// background, with only the half-block foreground painted dim.
+		lines[0] = edge("▄");
+		lines[lines.length - 1] = edge("▀");
+
+		// Paint the editor body, including 1-column horizontal padding and the
+		// built-in content rows, with the theme's dim color as background.
+		for (let i = 1; i < lines.length - 1; i++) {
+			lines[i] = this.dimBgFullWidth(lines[i], width);
+		}
+
+		return lines;
+	}
+
+	private dimFgTransparentBg(text: string): string {
+		return `${RESET_BG}${this.dimFg(text)}${RESET_FG}${RESET_BG}`;
+	}
+
+	private dimBgFullWidth(line: string, width: number): string {
+		const padding = " ".repeat(Math.max(0, width - visibleWidth(line)));
+		// Re-apply after full SGR resets: the editor's fake cursor emits ESC[0m,
+		// which would otherwise make text/background after the cursor transparent.
+		const restoredLine = line.replace(/\x1b\[0m/g, `\x1b[0m${this.dimBgAnsi}`);
+		return `${this.dimBgAnsi}${restoredLine}${this.dimBgAnsi}${padding}${RESET_BG}`;
+	}
+}
+
+function getAgentDist(): string {
+	const require = createRequire(import.meta.url);
+	let agentMain: string;
+	try {
+		agentMain = require.resolve("@earendil-works/pi-coding-agent");
+	} catch {
+		agentMain = join(dirname(dirname(process.execPath)), "lib/node_modules/@earendil-works/pi-coding-agent/dist/index.js");
+	}
+	return dirname(agentMain);
+}
+
+function makeEdge(width: number, glyph: "▄" | "▀", fgAnsi: string): string {
+	return `${RESET_BG}${fgAnsi}${glyph.repeat(width)}${RESET_FG}${RESET_BG}`;
+}
+
+function applyBgFullWidth(line: string, width: number, bgAnsi: string): string {
+	const padding = " ".repeat(Math.max(0, width - visibleWidth(line)));
+	const restoredLine = line.replace(/\x1b\[0m/g, `\x1b[0m${bgAnsi}`);
+	return `${bgAnsi}${restoredLine}${bgAnsi}${padding}${RESET_BG}`;
+}
+
+async function patchUserMessageStyle(agentDist: string): Promise<void> {
+	const [{ UserMessageComponent }, { theme }] = await Promise.all([
+		import(pathToFileURL(join(agentDist, "modes/interactive/components/user-message.js")).href),
+		import(pathToFileURL(join(agentDist, "modes/interactive/theme/theme.js")).href),
+	]);
+
+	const proto = UserMessageComponent.prototype as { render: (width: number) => string[]; __softBlockOriginalRender?: (width: number) => string[] };
+	proto.__softBlockOriginalRender ??= proto.render;
+	const originalRender = proto.__softBlockOriginalRender;
+
+	proto.render = function (width: number): string[] {
+		const lines = originalRender.call(this, width);
+		if (width <= 0 || lines.length < 2) return lines;
+
+		let firstPrefix = "";
+		if (lines[0]?.startsWith(OSC133_ZONE_START)) {
+			firstPrefix = OSC133_ZONE_START;
+		}
+
+		let lastPrefix = "";
+		const zoneEnd = OSC133_ZONE_END + OSC133_ZONE_FINAL;
+		if (lines[lines.length - 1]?.startsWith(zoneEnd)) {
+			lastPrefix = zoneEnd;
+		}
+
+		const edgeFg = bgAnsiToFgAnsi(theme.getBgAnsi("userMessageBg"));
+
+		lines[0] = firstPrefix + makeEdge(width, "▄", edgeFg);
+		lines[lines.length - 1] = lastPrefix + makeEdge(width, "▀", edgeFg);
+		return lines;
+	};
+}
+
+async function patchSettingsSelectorStyle(agentDist: string): Promise<void> {
+	const [{ SettingsSelectorComponent }, { theme }] = await Promise.all([
+		import(pathToFileURL(join(agentDist, "modes/interactive/components/settings-selector.js")).href),
+		import(pathToFileURL(join(agentDist, "modes/interactive/theme/theme.js")).href),
+	]);
+
+	const proto = SettingsSelectorComponent.prototype as { render: (width: number) => string[]; __softBlockOriginalRender?: (width: number) => string[] };
+	proto.__softBlockOriginalRender ??= proto.render;
+	const originalRender = proto.__softBlockOriginalRender;
+
+	proto.render = function (width: number): string[] {
+		const lines = originalRender.call(this, width);
+		if (width <= 0 || lines.length < 2) return lines;
+
+		const bg = theme.getBgAnsi("userMessageBg");
+		const edgeFg = bgAnsiToFgAnsi(bg);
+		const body = lines.slice(1, -1).map((line: string) => {
+			const withoutSearchPrompt = line.startsWith(">") ? ` ${line.slice(1)}` : line;
+			return applyBgFullWidth(withoutSearchPrompt, width, bg);
+		});
+
+		return [makeEdge(width, "▄", edgeFg), ...body, makeEdge(width, "▀", edgeFg)];
+	};
+}
+
+async function patchToolExecutionStyle(agentDist: string): Promise<void> {
+	const [{ ToolExecutionComponent }, { BashExecutionComponent }, { theme }] = await Promise.all([
+		import(pathToFileURL(join(agentDist, "modes/interactive/components/tool-execution.js")).href),
+		import(pathToFileURL(join(agentDist, "modes/interactive/components/bash-execution.js")).href),
+		import(pathToFileURL(join(agentDist, "modes/interactive/theme/theme.js")).href),
+	]);
+
+	const toolProto = ToolExecutionComponent.prototype as {
+		render: (width: number) => string[];
+		__softBlockOriginalRender?: (width: number) => string[];
+		isPartial?: boolean;
+		result?: { isError?: boolean };
+	};
+	toolProto.__softBlockOriginalRender ??= toolProto.render;
+	const originalToolRender = toolProto.__softBlockOriginalRender;
+
+	toolProto.render = function (width: number): string[] {
+		const lines = originalToolRender.call(this, width);
+		if (width <= 0 || lines.length < 3) return lines;
+
+		const bgKey = this.isPartial ? "toolPendingBg" : this.result?.isError ? "toolErrorBg" : "toolSuccessBg";
+		const edgeFg = bgAnsiToFgAnsi(theme.getBgAnsi(bgKey));
+
+		// Drop line 0: Pi's normal spacer before each tool call.
+		lines[1] = makeEdge(width, "▄", edgeFg);
+		lines[lines.length - 1] = makeEdge(width, "▀", edgeFg);
+		return lines.slice(1);
+	};
+
+	const bashProto = BashExecutionComponent.prototype as {
+		render: (width: number) => string[];
+		__softBlockOriginalRender?: (width: number) => string[];
+		status?: "running" | "complete" | "error" | "cancelled";
+	};
+	bashProto.__softBlockOriginalRender ??= bashProto.render;
+	const originalBashRender = bashProto.__softBlockOriginalRender;
+
+	bashProto.render = function (width: number): string[] {
+		const lines = originalBashRender.call(this, width);
+		if (width <= 0 || lines.length < 3) return lines;
+
+		const bg = theme.getBgAnsi("userMessageBg");
+		const edgeFg = bgAnsiToFgAnsi(bg);
+
+		// Drop line 0: Pi's normal spacer before each bash block. Paint the body
+		// with the same background family as user prompts so ! history doesn't look
+		// like floating text between bright caps.
+		lines[1] = makeEdge(width, "▄", edgeFg);
+		for (let i = 2; i < lines.length - 1; i++) {
+			lines[i] = applyBgFullWidth(lines[i]!, width, bg);
+		}
+		lines[lines.length - 1] = makeEdge(width, "▀", edgeFg);
+		return lines.slice(1);
+	};
+}
+
+export default async function (pi: ExtensionAPI) {
+	const agentDist = getAgentDist();
+	await Promise.all([
+		patchUserMessageStyle(agentDist),
+		patchToolExecutionStyle(agentDist),
+		patchSettingsSelectorStyle(agentDist),
+	]);
+
+	let activeTui: TUI | undefined;
+	let talkModeActive = false;
+	const refresh = () => activeTui?.requestRender();
+	pi.on("model_select", refresh);
+	pi.on("thinking_level_select", refresh);
+	pi.events.on("talk-mode:changed", (enabled: boolean) => {
+		talkModeActive = enabled;
+		refresh();
+	});
+
+	pi.on("session_start", (_event, ctx) => {
+		ctx.ui.setFooter((tui, theme): Component => {
+			activeTui = tui;
+			return {
+				invalidate() {},
+				render(width: number): string[] {
+					const dot = theme.fg("dim", " ⋅ ");
+					const mode = talkModeActive ? theme.fg("accent", "talk") : theme.fg("success", "build");
+					const cwd = theme.fg("dim", formatCwd(ctx.sessionManager.getCwd()));
+					const model = formatModel(ctx.model?.id);
+					const provider = theme.fg("dim", formatProvider(ctx.model?.provider));
+					const level = pi.getThinkingLevel();
+					const thinking =
+						level === "low"
+							? theme.fg("success", level)
+							: level === "medium"
+								? theme.fg("warning", level)
+								: theme.fg(thinkingColor(level), level);
+					let left = ` ${mode}${dot}${model} ${provider}${dot}${thinking}`;
+					const right = ` ${cwd}  `;
+					const availableLeft = width - visibleWidth(right);
+					if (availableLeft <= 0) return [truncateToWidth(right, width, theme.fg("dim", "…")), ""];
+					left = truncateToWidth(left, availableLeft, theme.fg("dim", "…"));
+					const padding = " ".repeat(Math.max(0, width - visibleWidth(left) - visibleWidth(right)));
+					return [`${left}${padding}${right}`, ""];
+				},
+			};
+		});
+
+		const editorBg = ctx.ui.theme.getBgAnsi("userMessageBg");
+		const editorEdgeFg = bgAnsiToFgAnsi(editorBg);
+		ctx.ui.setEditorComponent(
+			(tui, theme, keybindings) =>
+				new SoftBlockEditor(tui, theme, keybindings, (text) => `${editorEdgeFg}${text}${RESET_FG}`, editorBg),
+		);
+	});
+}

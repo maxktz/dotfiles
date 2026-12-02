@@ -1,0 +1,28 @@
+#!/bin/zsh
+# Daily, before the dotfiles backup commit: pull settings that apps keep outside the repo back into it.
+#  1. app preferences (bin/app-prefs export)
+#  2. files deployed as copies that apps rewrite (Pi, Hermes): copy their live versions back
+#  3. login items: mirrored into mise.toml
+set -euo pipefail
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+cd "$HOME/dotfiles"
+bin/app-prefs export
+mise dot status --json 2>/dev/null \
+  | python3 -c 'import json,sys; [print(e["target"]) for e in json.load(sys.stdin)["files"] if e.get("mode")=="copy" and e.get("state")!="applied"]' \
+  | while read -r target; do mise dot add "${target/#\~/$HOME}"; done
+
+# 3. login items: you manage them in System Settings, so mirror the live list into mise.toml.
+python3 - <<'EOF'
+import re, subprocess
+from pathlib import Path
+out = subprocess.run(["osascript", "-e", 'tell application "System Events" to get the path of every login item'],
+                     capture_output=True, text=True).stdout.strip()
+apps = sorted({p.strip().rstrip("/") for p in out.split(", ") if p.strip().endswith(".app")})
+block = "[bootstrap.macos.login_items]\napps = [\n" + "".join(f'  "{a}",\n' for a in apps) + "]\n"
+cfg = Path("mise.toml")
+text = cfg.read_text()
+new = re.sub(r"\[bootstrap\.macos\.login_items\]\napps = \[\n(?:.*\n)*?\]\n", lambda _: block, text, count=1)
+if new != text:
+    cfg.write_text(new)
+    print("login items updated:", ", ".join(Path(a).stem for a in apps))
+EOF

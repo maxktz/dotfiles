@@ -1,0 +1,215 @@
+{
+  "$schema": "https://opencode.ai/theme.json",
+  "theme": {
+    "primary": {
+      "dark": "#7aa2f7",
+      "light": "#7aa2f7"
+    },
+    "secondary": {
+      "dark": "#bb9af7",
+      "light": "#bb9af7"
+    },
+    "accent": {
+      "dark": "#7aa2f7",
+      "light": "#7aa2f7"
+    },
+    "error": {
+      "dark": "#db4b4b",
+      "light": "#db4b4b"
+    },
+    "warning": {
+      "dark": "#e0af68",
+      "light": "#e0af68"
+    },
+    "success": {
+      "dark": "#9ece6a",
+      "light": "#9ece6a"
+    },
+    "info": {
+      "dark": "#0db9d7",
+      "light": "#0db9d7"
+    },
+    "text": {
+      "dark": "#c0caf5",
+      "light": "#c0caf5"
+    },
+    "textMuted": {
+      "dark": "#565f89",
+      "light": "#565f89"
+    },
+    "selectedListItemText": {
+      "dark": "#c0caf5",
+      "light": "#c0caf5"
+    },
+    "background": {
+      "dark": "transparent",
+      "light": "transparent"
+    },
+    "backgroundPanel": {
+      "dark": "#292e42",
+      "light": "#292e42"
+    },
+    "backgroundElement": {
+      "dark": "#292e42",
+      "light": "#292e42"
+    },
+    "backgroundMenu": {
+      "dark": "#292e42",
+      "light": "#292e42"
+    },
+    "border": {
+      "dark": "#3b4261",
+      "light": "#3b4261"
+    },
+    "borderActive": {
+      "dark": "#7aa2f7",
+      "light": "#7aa2f7"
+    },
+    "borderSubtle": {
+      "dark": "#737aa2",
+      "light": "#737aa2"
+    },
+    "diffAdded": {
+      "dark": "#9ece6a",
+      "light": "#9ece6a"
+    },
+    "diffRemoved": {
+      "dark": "#db4b4b",
+      "light": "#db4b4b"
+    },
+    "diffContext": {
+      "dark": "#a9b1d6",
+      "light": "#a9b1d6"
+    },
+    "diffHunkHeader": {
+      "dark": "#565f89",
+      "light": "#565f89"
+    },
+    "diffHighlightAdded": {
+      "dark": "#9ece6a",
+      "light": "#9ece6a"
+    },
+    "diffHighlightRemoved": {
+      "dark": "#db4b4b",
+      "light": "#db4b4b"
+    },
+    "diffAddedBg": {
+      "dark": "#243e4a",
+      "light": "#243e4a"
+    },
+    "diffRemovedBg": {
+      "dark": "#4a272f",
+      "light": "#4a272f"
+    },
+    "diffContextBg": {
+      "dark": "#292e42",
+      "light": "#292e42"
+    },
+    "diffLineNumber": {
+      "dark": "#565f89",
+      "light": "#565f89"
+    },
+    "diffAddedLineNumberBg": {
+      "dark": "#292e42",
+      "light": "#292e42"
+    },
+    "diffRemovedLineNumberBg": {
+      "dark": "#292e42",
+      "light": "#292e42"
+    },
+    "markdownText": {
+      "dark": "#c0caf5",
+      "light": "#c0caf5"
+    },
+    "markdownHeading": {
+      "dark": "#7aa2f7",
+      "light": "#7aa2f7"
+    },
+    "markdownLink": {
+      "dark": "#0db9d7",
+      "light": "#0db9d7"
+    },
+    "markdownLinkText": {
+      "dark": "#1abc9c",
+      "light": "#1abc9c"
+    },
+    "markdownCode": {
+      "dark": "#9ece6a",
+      "light": "#9ece6a"
+    },
+    "markdownBlockQuote": {
+      "dark": "#e0af68",
+      "light": "#e0af68"
+    },
+    "markdownEmph": {
+      "dark": "#e0af68",
+      "light": "#e0af68"
+    },
+    "markdownStrong": {
+      "dark": "#ff9e64",
+      "light": "#ff9e64"
+    },
+    "markdownHorizontalRule": {
+      "dark": "#565f89",
+      "light": "#565f89"
+    },
+    "markdownListItem": {
+      "dark": "#7aa2f7",
+      "light": "#7aa2f7"
+    },
+    "markdownListEnumeration": {
+      "dark": "#1abc9c",
+      "light": "#1abc9c"
+    },
+    "markdownImage": {
+      "dark": "#0db9d7",
+      "light": "#0db9d7"
+    },
+    "markdownImageText": {
+      "dark": "#1abc9c",
+      "light": "#1abc9c"
+    },
+    "markdownCodeBlock": {
+      "dark": "#c0caf5",
+      "light": "#c0caf5"
+    },
+    "syntaxComment": {
+      "dark": "#565f89",
+      "light": "#565f89"
+    },
+    "syntaxKeyword": {
+      "dark": "#bb9af7",
+      "light": "#bb9af7"
+    },
+    "syntaxFunction": {
+      "dark": "#0db9d7",
+      "light": "#0db9d7"
+    },
+    "syntaxVariable": {
+      "dark": "#c0caf5",
+      "light": "#c0caf5"
+    },
+    "syntaxString": {
+      "dark": "#9ece6a",
+      "light": "#9ece6a"
+    },
+    "syntaxNumber": {
+      "dark": "#ff9e64",
+      "light": "#ff9e64"
+    },
+    "syntaxType": {
+      "dark": "#7aa2f7",
+      "light": "#7aa2f7"
+    },
+    "syntaxOperator": {
+      "dark": "#1abc9c",
+      "light": "#1abc9c"
+    },
+    "syntaxPunctuation": {
+      "dark": "#c0caf5",
+      "light": "#c0caf5"
+    },
+    "thinkingOpacity": 0.6
+  },
+  "name": "ot-tokyonight"
+}

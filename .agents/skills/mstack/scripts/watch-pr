@@ -1,0 +1,5 @@
+#!/bin/sh
+# watch-pr <pr-url | owner/repo#n> [--once] [--max-hours 12] [--no-slack]: now `ck pr wait` (same events, same memory).
+PATH="$PATH:$HOME/.local/bin"
+case " $* " in *" -h "* | *" --help "*) exec ck pr wait --help ;; esac
+exec ck pr wait "$@"

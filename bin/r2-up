@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# r2-up: upload files to Cloudflare R2 and print one public URL per file.
+# Anyone with a link can open it; the random prefix only keeps links unguessable.
+set -euo pipefail
+
+if [[ $# -eq 0 || $1 == -h || $1 == --help ]]; then
+  echo "usage: r2-up <file>..." >&2
+  exit 2
+fi
+
+for f in "$@"; do
+  [[ -f $f ]] || { echo "r2-up: not a file: $f" >&2; exit 1; }
+done
+
+# Sets R2_PROFILE, R2_BUCKET and R2_PUBLIC_URL.
+source "${XDG_CONFIG_HOME:-$HOME/.config}/r2-pr-assets/config"
+
+prefix=$(openssl rand -hex 5)
+for f in "$@"; do
+  name=$(basename "$f" | tr -c 'A-Za-z0-9._\n-' '-')
+  key="$prefix/$name"
+  aws s3 cp "$f" "s3://$R2_BUCKET/$key" --profile "$R2_PROFILE" --only-show-errors >&2
+  echo "$R2_PUBLIC_URL/$key"
+done

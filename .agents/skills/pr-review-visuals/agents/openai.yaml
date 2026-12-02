@@ -1,0 +1,7 @@
+interface:
+  display_name: PR Review Visuals
+  short_description: Before/after images for PR review comments
+  default_prompt: Use $pr-review-visuals to make before/after images for the
+    review comments that change the UI, each with the reviewer's comment on top.
+policy:
+  allow_implicit_invocation: false

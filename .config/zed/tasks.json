@@ -1,0 +1,13 @@
+[
+  {
+    "label": "worktree:setup",
+    "command": "bash",
+    "args": [
+      "-c",
+      "cd \"$ZED_WORKTREE_ROOT\" && grep -q '\"worktree:setup\"' package.json 2>/dev/null && npm run worktree:setup"
+    ],
+    "hooks": ["create_worktree"],
+    "reveal": "no_focus",
+    "hide": "on_success"
+  }
+]

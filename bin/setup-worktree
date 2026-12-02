@@ -1,0 +1,239 @@
+#!/usr/bin/env bash
+# Prepare the current Git worktree using its primary worktree as the source of
+# local environment files, then install JavaScript dependencies.
+set -euo pipefail
+
+die() {
+  printf 'setup-worktree: error: %s\n' "$*" >&2
+  exit 1
+}
+
+warn() {
+  printf 'setup-worktree: warning: %s\n' "$*" >&2
+}
+
+physical_directory() {
+  (cd "$1" 2>/dev/null && pwd -P)
+}
+
+find_primary_worktree() {
+  local repository_root="$1"
+  local record
+
+  while IFS= read -r record; do
+    case "$record" in
+      'worktree '*)
+        printf '%s\n' "${record#worktree }"
+        return 0
+        ;;
+    esac
+  done < <(git -C "$repository_root" worktree list --porcelain)
+
+  return 1
+}
+
+link_environment_files() {
+  local primary_root="$1"
+  local current_root="$2"
+  local source_env relative_env destination_env destination_directory existing_link
+  local linked_count=0
+
+  if [[ "$primary_root" == "$current_root" ]]; then
+    printf 'setup-worktree: current checkout is the primary worktree; no environment files to link\n'
+    return 0
+  fi
+
+  while IFS= read -r -d '' source_env; do
+    relative_env="${source_env#"$primary_root"/}"
+    destination_env="$current_root/$relative_env"
+    destination_directory="${destination_env%/*}"
+
+    if [[ -L "$destination_env" ]]; then
+      existing_link="$(readlink "$destination_env")"
+      if [[ "$existing_link" == "$source_env" ]]; then
+        continue
+      fi
+      warn "leaving existing symlink unchanged: $relative_env"
+      continue
+    fi
+
+    if [[ -e "$destination_env" ]]; then
+      # Tracked examples commonly exist in every worktree. Never replace them.
+      continue
+    fi
+
+    mkdir -p "$destination_directory"
+    ln -s "$source_env" "$destination_env"
+    printf 'setup-worktree: linked %s\n' "$relative_env"
+    linked_count=$((linked_count + 1))
+  done < <(
+    find "$primary_root" \
+      \( -type d \( \
+        -name .git -o \
+        -name .worktrees -o \
+        -name node_modules -o \
+        -name .pnpm-store -o \
+        -name .yarn -o \
+        -name .next -o \
+        -name .venv -o \
+        -name venv -o \
+        -name target -o \
+        -name vendor -o \
+        -name dist -o \
+        -name build -o \
+        -name coverage \
+      \) -prune \) -o \
+      \( \( -type f -o -type l \) \( -name .env -o -name '.env.*' \) -print0 \)
+  )
+
+  if ((linked_count == 0)); then
+    printf 'setup-worktree: no missing environment files to link\n'
+  fi
+}
+
+declared_package_manager() {
+  local package_json="$1"
+
+  [[ -f "$package_json" ]] || return 0
+  LC_ALL=C sed -nE \
+    's/.*"packageManager"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' \
+    "$package_json" | head -n 1
+}
+
+detect_package_manager() {
+  local repository_root="$1"
+  local declared manager
+
+  declared="$(declared_package_manager "$repository_root/package.json")"
+  manager="${declared%%@*}"
+
+  case "$manager" in
+    pnpm | npm | yarn | bun)
+      printf '%s\n' "$manager"
+      return 0
+      ;;
+    '') ;;
+    *) warn "unsupported packageManager declaration: $declared" ;;
+  esac
+
+  if [[ -f "$repository_root/pnpm-lock.yaml" ]]; then
+    printf 'pnpm\n'
+  elif [[ -f "$repository_root/yarn.lock" ]]; then
+    printf 'yarn\n'
+  elif [[ -f "$repository_root/bun.lock" || -f "$repository_root/bun.lockb" ]]; then
+    printf 'bun\n'
+  elif [[ -f "$repository_root/package-lock.json" || -f "$repository_root/npm-shrinkwrap.json" ]]; then
+    printf 'npm\n'
+  elif [[ -f "$repository_root/package.json" ]]; then
+    printf 'npm\n'
+  fi
+}
+
+run_package_manager() {
+  local manager="$1"
+  shift
+
+  if should_use_corepack "$manager"; then
+    command corepack "$manager" "$@"
+  elif command -v "$manager" >/dev/null 2>&1; then
+    command "$manager" "$@"
+  elif [[ "$manager" == pnpm || "$manager" == yarn ]] && command -v corepack >/dev/null 2>&1; then
+    command corepack "$manager" "$@"
+  else
+    die "$manager is required but was not found on PATH"
+  fi
+}
+
+should_use_corepack() {
+  local manager="$1"
+  local declared
+
+  [[ "$manager" == pnpm || "$manager" == yarn ]] || return 1
+  command -v corepack >/dev/null 2>&1 || return 1
+  declared="$(declared_package_manager "$PWD/package.json")"
+  [[ "${declared%%@*}" == "$manager" ]]
+}
+
+package_manager_version() {
+  local manager="$1"
+
+  if should_use_corepack "$manager"; then
+    command corepack "$manager" --version
+  elif command -v "$manager" >/dev/null 2>&1; then
+    command "$manager" --version
+  elif command -v corepack >/dev/null 2>&1; then
+    command corepack "$manager" --version
+  else
+    return 1
+  fi
+}
+
+install_dependencies() {
+  local repository_root="$1"
+  local manager yarn_version yarn_major
+
+  manager="$(detect_package_manager "$repository_root")"
+  if [[ -z "$manager" ]]; then
+    printf 'setup-worktree: no supported JavaScript package manager detected; skipping install\n'
+    return 0
+  fi
+
+  printf 'setup-worktree: installing dependencies with %s\n' "$manager"
+  case "$manager" in
+    pnpm)
+      if [[ -f "$repository_root/pnpm-lock.yaml" ]]; then
+        run_package_manager pnpm install --frozen-lockfile
+      else
+        run_package_manager pnpm install
+      fi
+      ;;
+    npm)
+      if [[ -f "$repository_root/package-lock.json" || -f "$repository_root/npm-shrinkwrap.json" ]]; then
+        run_package_manager npm ci
+      else
+        run_package_manager npm install
+      fi
+      ;;
+    yarn)
+      yarn_version="$(package_manager_version yarn)" || die "yarn is required but was not found on PATH"
+      yarn_major="${yarn_version%%.*}"
+      if [[ "$yarn_major" =~ ^[0-9]+$ ]] && ((yarn_major >= 2)); then
+        run_package_manager yarn install --immutable
+      elif [[ -f "$repository_root/yarn.lock" ]]; then
+        run_package_manager yarn install --frozen-lockfile
+      else
+        run_package_manager yarn install
+      fi
+      ;;
+    bun)
+      if [[ -f "$repository_root/bun.lock" || -f "$repository_root/bun.lockb" ]]; then
+        run_package_manager bun install --frozen-lockfile
+      else
+        run_package_manager bun install
+      fi
+      ;;
+  esac
+}
+
+main() {
+  local current_root primary_root
+
+  command -v git >/dev/null 2>&1 || die 'git is required but was not found on PATH'
+  current_root="$(git rev-parse --show-toplevel 2>/dev/null)" || die 'run this command inside a Git worktree'
+  current_root="$(physical_directory "$current_root")" || die 'could not resolve the current worktree'
+  primary_root="$(find_primary_worktree "$current_root")" || die 'could not find the primary Git worktree'
+  primary_root="$(physical_directory "$primary_root")" || die "primary worktree is unavailable: $primary_root"
+
+  printf 'setup-worktree: primary worktree: %s\n' "$primary_root"
+  printf 'setup-worktree: current worktree: %s\n' "$current_root"
+
+  if [[ "$primary_root" == "$current_root" ]]; then
+    printf 'setup-worktree: current checkout is the primary worktree; skipping environment linking\n'
+  else
+    link_environment_files "$primary_root" "$current_root"
+  fi
+  cd "$current_root"
+  install_dependencies "$current_root"
+}
+
+main "$@"

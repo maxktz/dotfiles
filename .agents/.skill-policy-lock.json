@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "skills": {
+    "ask-matt": {
+      "policy": "user-only"
+    },
+    "babysit-pr": {
+      "policy": "user-only"
+    },
+    "brand-logos": {
+      "policy": "user-only"
+    },
+    "caveman-commit": {
+      "policy": "user-only"
+    },
+    "caveman-help": {
+      "policy": "user-only"
+    },
+    "caveman-review": {
+      "policy": "user-only"
+    },
+    "codebase-design": {
+      "policy": "user-only"
+    },
+    "coordinate": {
+      "policy": "default"
+    },
+    "deploy-to-vercel": {
+      "policy": "user-only"
+    },
+    "diagnosing-bugs": {
+      "policy": "user-only"
+    },
+    "domain-modeling": {
+      "policy": "user-only"
+    },
+    "fetch-source": {
+      "policy": "user-only"
+    },
+    "find-skills": {
+      "policy": "user-only"
+    },
+    "grill-me": {
+      "policy": "user-only"
+    },
+    "grill-with-docs": {
+      "policy": "user-only"
+    },
+    "grilling": {
+      "policy": "user-only"
+    },
+    "handoff": {
+      "policy": "user-only"
+    },
+    "hitch": {
+      "policy": "user-only"
+    },
+    "improve-codebase-architecture": {
+      "policy": "user-only"
+    },
+    "infisical-secret-syncs": {
+      "policy": "user-only"
+    },
+    "mstack": {
+      "policy": "default"
+    },
+    "obsidian-cli": {
+      "policy": "user-only"
+    },
+    "pr-review-visuals": {
+      "policy": "user-only"
+    },
+    "prototype": {
+      "policy": "user-only"
+    },
+    "retro": {
+      "policy": "default"
+    },
+    "seo-audit": {
+      "policy": "user-only"
+    },
+    "setup-matt-pocock-skills": {
+      "policy": "user-only"
+    },
+    "skills-guide": {
+      "policy": "user-only"
+    },
+    "skills-update": {
+      "policy": "user-only"
+    },
+    "tdd": {
+      "policy": "user-only"
+    },
+    "teach": {
+      "policy": "user-only"
+    },
+    "to-issues": {
+      "policy": "user-only"
+    },
+    "to-prd": {
+      "policy": "user-only"
+    },
+    "triage": {
+      "policy": "user-only"
+    },
+    "wolt-cli": {
+      "policy": "user-only"
+    },
+    "writing-great-skills": {
+      "policy": "user-only"
+    }
+  }
+}

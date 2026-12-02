@@ -1,0 +1,464 @@
+# Machine setup for this repo, run with mise (https://mise.jdx.dev).
+#   mise dot status            what is linked, what drifted
+#   mise dot apply --dry-run   preview links;  mise dot apply  to link
+#   mise bootstrap --dry-run   preview the whole machine setup (packages, links, tools, tasks)
+# Runtimes and global CLI tools live in mise/config.toml, linked to ~/.config/mise.
+# Repo paths mirror their place in ~. Entries with variants = [{ os = "macos" }] or { os = "macos" } apply on macOS only.
+# Works on macOS (this Mac) and Ubuntu (devbox); apt packages are skipped on macOS, brew/mas ones on Linux.
+
+[settings]
+dotfiles.relative_symlinks = true
+
+# ---------------------------------------------------------------------------------------------
+# Dotfiles
+# ---------------------------------------------------------------------------------------------
+[dotfiles]
+# shell
+"~/.zshrc" = ".zshrc"
+"~/.zshenv" = ".zshenv"
+"~/.zprofile" = ".zprofile"
+"~/.profile" = ".profile"
+"~/.bash_profile" = ".bash_profile"
+"~/.p10k.zsh" = ".p10k.zsh"
+"~/.hushlogin" = ".hushlogin"
+"~/.tmux.conf" = ".tmux.conf"
+"~/.config/fish" = ".config/fish"
+"~/.config/starship.toml" = ".config/starship.toml"
+
+# git, ssh, package managers
+"~/.gitconfig" = ".gitconfig"
+"~/.config/git" = ".config/git"
+"~/.config/gh" = ".config/gh"
+"~/.ssh/config" = ".ssh/config"
+"~/.npmrc" = ".npmrc"
+"~/.nuxtrc" = ".nuxtrc"
+"~/.config/uv" = ".config/uv"
+"~/.config/worktrunk" = ".config/worktrunk"
+"~/.config/mise" = "mise"
+
+# editors and terminals
+"~/.config/nvim" = ".config/nvim"
+"~/.config/ghostty" = ".config/ghostty"
+"~/.config/zed/settings.json" = ".config/zed/settings.json"
+"~/.config/zed/keymap.json" = ".config/zed/keymap.json"
+"~/.config/zed/tasks.json" = ".config/zed/tasks.json"
+"~/.config/one-theme" = ".config/one-theme"
+"~/.config/biome.json" = ".config/biome.json"
+"~/.config/github-copilot" = { source = ".config/github-copilot", variants = [{ os = "macos" }] }
+"~/Library/Application Support/Cursor/User/settings.json" = { source = "Library/Application Support/Cursor/User/settings.json", variants = [{ os = "macos" }] }
+"~/Library/Application Support/Cursor/User/keybindings.json" = { source = "Library/Application Support/Cursor/User/keybindings.json", variants = [{ os = "macos" }] }
+
+# agents
+"~/.agents" = ".agents"
+# Global instructions for tools that read AGENTS.md in every parent folder (Cursor), since ~ is above every workspace.
+"~/AGENTS.md" = ".agents/AGENTS.md"
+"~/.claude" = ".claude"
+# Cursor user hooks. The script itself lives with the other Worktrunk hooks; this link is only the pointer.
+"~/.cursor/hooks.json" = ".cursor/hooks.json"
+"~/.cursor/hooks/worktree-session-setup.sh" = ".config/worktrunk/hooks/worktree-session-setup.sh"
+"~/.codex/config.toml" = ".codex/config.toml"
+"~/.codex/rules" = ".codex/rules"
+"~/.gemini/GEMINI.md" = ".gemini/GEMINI.md"
+"~/.gemini/settings.json" = ".gemini/settings.json"
+"~/.gemini/antigravity/browserAllowlist.txt" = ".gemini/antigravity/browserAllowlist.txt"
+"~/.gemini/antigravity/mcp_config.json" = ".gemini/antigravity/mcp_config.json"
+"~/.config/opencode" = ".config/opencode"
+"~/.opencode/package.json" = ".opencode/package.json"
+"~/.opencode/bun.lock" = ".opencode/bun.lock"
+"~/.opencode/package-lock.json" = ".opencode/package-lock.json"
+"~/.opencode/.gitignore" = ".opencode/.gitignore"
+"~/.pi/web-search.json" = ".pi/web-search.json"
+"~/.pi/agent/keybindings.json" = ".pi/agent/keybindings.json"
+"~/.pi/agent/extensions" = ".pi/agent/extensions"
+"~/.pi/agent/themes" = ".pi/agent/themes"
+"~/.pi/agent/npm/package.json" = ".pi/agent/npm/package.json"
+"~/.pi/agent/npm/package-lock.json" = ".pi/agent/npm/package-lock.json"
+"~/.config/herdr/config.toml" = ".config/herdr/config.toml"
+"~/.config/herdr/themes" = ".config/herdr/themes"
+"~/.config/hunk/config.toml" = ".config/hunk/config.toml"
+"~/.config/cmux/cmux.json" = ".config/cmux/cmux.json"
+"~/.config/cmux/settings.json" = ".config/cmux/settings.json"
+# Apps rewrite these files, which breaks a link; deploy copies and capture edits back with `mise dot add <path>`.
+"~/.pi/agent/settings.json" = { source = ".pi/agent/settings.json", mode = "copy" }
+"~/.pi/agent/mcp.json" = { source = ".pi/agent/mcp.json", mode = "copy" }
+"~/.pi/agent/mcp-onboarding.json" = { source = ".pi/agent/mcp-onboarding.json", mode = "copy" }
+
+# other tools (the macOS-only ones hold this Mac's logins and are gitignored, so other machines have no copy)
+"~/.config/raycast" = { source = ".config/raycast", variants = [{ os = "macos" }] }
+"~/.config/karabiner" = { source = ".config/karabiner", variants = [{ os = "macos" }] }
+"~/.config/tinycast/settings.json" = { source = ".config/tinycast/settings.json", variants = [{ os = "macos" }] }   # TinyCast writes through the link
+"~/.config/ccstatusline" = ".config/ccstatusline"
+"~/.config/btop" = { source = ".config/btop", mode = "copy" }   # btop rewrites its config on every run
+"~/.config/paykit.json" = { source = ".config/paykit.json", variants = [{ os = "macos" }] }
+"~/.config/sanity" = { source = ".config/sanity", variants = [{ os = "macos" }] }
+"~/.config/stripe" = { source = ".config/stripe", variants = [{ os = "macos" }] }
+"~/.config/tanstack" = ".config/tanstack"
+"~/.config/configstore" = { source = ".config/configstore", variants = [{ os = "macos" }] }
+"~/.wakatime.cfg" = { source = ".wakatime.cfg", variants = [{ os = "macos" }] }
+
+# macOS window managers (apps uninstalled; configs kept for later)
+"~/.yabairc" = { source = ".yabairc", variants = [{ os = "macos" }] }
+"~/.skhdrc" = { source = ".skhdrc", variants = [{ os = "macos" }] }
+"~/.warp" = { source = ".warp", variants = [{ os = "macos" }] }
+
+# ---------------------------------------------------------------------------------------------
+# Packages: Homebrew + App Store on macOS (apps installed by hand are adopted), apt on Linux.
+# ---------------------------------------------------------------------------------------------
+[bootstrap.brew]
+adopt = true
+
+[bootstrap.packages]
+"brew:abduco" = { os = "macos" }
+"brew:awscli" = { os = "macos" }
+"brew:bash" = { os = "macos" }
+"brew:bash-language-server" = { os = "macos" }
+"brew:bat" = { os = "macos" }
+"brew:biome" = { os = "macos" }
+"brew:btop" = { os = "macos" }
+"brew:cloc" = { os = "macos" }
+"brew:cloudflared" = { os = "macos" }
+"brew:cmake" = { os = "macos" }
+"brew:dtach" = { os = "macos" }
+"brew:duti" = { os = "macos" }
+"brew:fastfetch" = { os = "macos" }
+"brew:fd" = { os = "macos" }
+"brew:ffmpeg" = { os = "macos" }
+"brew:fish" = { os = "macos" }
+"brew:gh" = { os = "macos" }
+"brew:git" = { os = "macos" }
+"brew:git-filter-repo" = { os = "macos" }
+"brew:gitleaks" = { os = "macos" }
+"brew:htop" = { os = "macos" }
+"brew:httpie" = { os = "macos" }
+"brew:imagemagick" = { os = "macos" }
+"brew:imagesnap" = { os = "macos" }
+"brew:jq" = { os = "macos" }
+"brew:lazygit" = { os = "macos" }
+"brew:libiconv" = { os = "macos" }
+"brew:lsd" = { os = "macos" }
+"brew:lua-language-server" = { os = "macos" }
+"brew:mas" = { os = "macos" }
+"brew:microsocks" = { os = "macos" }
+"brew:mise" = { os = "macos" }
+"brew:mole" = { os = "macos" }
+"brew:neovim" = { os = "macos" }
+"brew:openssl@3" = { os = "macos" }
+"brew:pgvector" = { os = "macos" }
+"brew:pipx" = { os = "macos" }
+"brew:postgresql@14" = { os = "macos" }
+"brew:postgresql@17" = { os = "macos" }
+"brew:redis" = { os = "macos" }
+"brew:ripgrep" = { os = "macos" }
+"brew:socat" = { os = "macos" }
+"brew:starship" = { os = "macos" }
+"brew:syncthing" = { os = "macos" }
+"brew:tmux" = { os = "macos" }
+"brew:tree" = { os = "macos" }
+"brew:tree-sitter" = { os = "macos" }
+"brew:tree-sitter-cli" = { os = "macos" }
+"brew:typescript-language-server" = { os = "macos" }
+"brew:unar" = { os = "macos" }
+"brew:vscode-langservers-extracted" = { os = "macos" }
+"brew:woff2" = { os = "macos" }
+"brew:worktrunk" = { os = "macos" }
+"brew:xz" = { os = "macos" }
+"brew:yaml-language-server" = { os = "macos" }
+"brew:yt-dlp" = { os = "macos" }
+"brew:zig" = { os = "macos" }
+"brew:zig@0.15" = { os = "macos" }
+"brew:zlib" = { os = "macos" }
+"brew:zoxide" = { os = "macos" }
+"brew:zsh" = { os = "macos" }
+"brew:coderabbitai/tap/git-gtr" = { os = "macos" }
+"brew:infisical/get-cli/infisical" = { os = "macos" }
+"brew:jandedobbeleer/oh-my-posh/oh-my-posh" = { os = "macos" }
+"brew:libsql/sqld/sqld" = { os = "macos" }
+"brew:schpet/tap/linear" = { os = "macos" }
+"brew:stripe/stripe-cli/stripe" = { os = "macos" }
+"brew:tursodatabase/tap/turso" = { os = "macos" }
+# apps
+"brew-cask:1password" = { os = "macos" }
+"brew-cask:1password-cli" = { os = "macos" }
+"brew-cask:activitywatch" = { os = "macos" }
+"brew-cask:cap" = { os = "macos" }
+"brew-cask:claude" = { os = "macos" }
+"brew-cask:clickhouse" = { os = "macos" }
+"brew-cask:cmux" = { os = "macos" }
+"brew-cask:codex" = { os = "macos" }
+"brew-cask:codex-app" = { os = "macos" }
+"brew-cask:cursor" = { os = "macos" }
+"brew-cask:discord" = { os = "macos" }
+"brew-cask:docker-desktop" = { os = "macos" }
+"brew-cask:figma" = { os = "macos" }
+"brew-cask:firefox" = { os = "macos" }
+"brew-cask:ghostty" = { os = "macos" }
+"brew-cask:google-chrome" = { os = "macos" }
+"brew-cask:granola" = { os = "macos" }
+"brew-cask:grok-bot" = { os = "macos" }
+"brew-cask:helium-browser" = { os = "macos" }
+"brew-cask:ledger-wallet" = { os = "macos" }
+"brew-cask:linear-linear" = { os = "macos" }
+"brew-cask:macs-fan-control" = { os = "macos" }
+"brew-cask:mitmproxy" = { os = "macos" }
+"brew-cask:ngrok" = { os = "macos" }
+"brew-cask:notion" = { os = "macos" }
+"brew-cask:notion-calendar" = { os = "macos" }
+"brew-cask:obs" = { os = "macos" }
+"brew-cask:obsidian" = { os = "macos" }
+"brew-cask:orbstack" = { os = "macos" }
+"brew-cask:paper-design" = { os = "macos" }
+"brew-cask:protonvpn" = { os = "macos" }
+"brew-cask:raycast" = { os = "macos" }
+"brew-cask:shottr" = { os = "macos" }
+"brew-cask:slack" = { os = "macos" }
+"brew-cask:superset" = { os = "macos" }
+"brew-cask:tableplus" = { os = "macos" }
+"brew-cask:telegram-desktop" = { os = "macos" }
+"brew-cask:tinycast" = { os = "macos" }
+"brew-cask:visual-studio-code" = { os = "macos" }
+"brew-cask:wispr-flow" = { os = "macos" }
+"brew-cask:yaak" = { os = "macos" }
+"brew-cask:zed" = { os = "macos" }
+# Apps with .pkg installers (Karabiner, Tailscale, Windscribe) install in the bootstrap task: mise casks support script installers only.
+# App Store
+"mas:937984704" = { os = "macos" }   # Amphetamine
+"mas:497799835" = { os = "macos" }   # Xcode
+# Linux (devbox, Ubuntu): CLI tools from apt. Newer ones apt lacks or ships too old (gitleaks, worktrunk, 1Password CLI)
+# come from mise/config.toml. Ubuntu names bat and fd "batcat" and "fdfind" (.zshrc aliases them).
+"apt:build-essential" = "latest"
+"apt:pkg-config" = "latest"
+"apt:libssl-dev" = "latest"
+"apt:cmake" = "latest"
+"apt:rustup" = "latest"
+"apt:pipx" = "latest"
+"apt:zsh" = "latest"
+"apt:fish" = "latest"
+"apt:tmux" = "latest"
+"apt:tree-sitter-cli" = "latest"
+"apt:ripgrep" = "latest"
+"apt:fd-find" = "latest"
+"apt:imagemagick" = "latest"
+"apt:sqlite3" = "latest"
+"apt:bat" = "latest"
+"apt:jq" = "latest"
+"apt:lsd" = "latest"
+"apt:zoxide" = "latest"
+"apt:lazygit" = "latest"
+"apt:starship" = "latest"
+"apt:htop" = "latest"
+"apt:btop" = "latest"
+"apt:fastfetch" = "latest"
+"apt:tree" = "latest"
+"apt:cloc" = "latest"
+"apt:httpie" = "latest"
+"apt:socat" = "latest"
+"apt:unar" = "latest"
+"apt:unzip" = "latest"
+"apt:xz-utils" = "latest"
+"apt:ffmpeg" = "latest"
+"apt:yt-dlp" = "latest"
+"apt:git-filter-repo" = "latest"
+"apt:postgresql-client" = "latest"
+"apt:redis-tools" = "latest"
+
+# Login shell, and the Oh My Zsh checkout with its theme and plugins (.zshrc loads them).
+[bootstrap.user]
+login_shell = "/bin/zsh"
+
+[bootstrap.repos]
+"~/.oh-my-zsh" = { url = "https://github.com/ohmyzsh/ohmyzsh.git" }
+"~/.oh-my-zsh/custom/themes/powerlevel10k" = { url = "https://github.com/romkatv/powerlevel10k.git" }
+"~/.oh-my-zsh/custom/plugins/zsh-autosuggestions" = { url = "https://github.com/zsh-users/zsh-autosuggestions" }
+"~/.oh-my-zsh/custom/plugins/zsh-syntax-highlighting" = { url = "https://github.com/zsh-users/zsh-syntax-highlighting.git" }
+
+# ---------------------------------------------------------------------------------------------
+# Scheduled jobs (LaunchAgents, labeled dev.mise.<name>)
+# ---------------------------------------------------------------------------------------------
+# 05:55 pull app settings kept outside the repo back into it; 06:00 commit and push the repo.
+[bootstrap.macos.launchd.agents.dotfiles-export]
+program = "~/dotfiles/bin/dotfiles-export"
+start_calendar_interval = [{ hour = 5, minute = 55 }]
+stdout_path = "~/Library/Logs/dotfiles-export.log"
+stderr_path = "~/Library/Logs/dotfiles-export.err.log"
+
+[bootstrap.macos.launchd.agents.dotfiles-backup]
+program = "~/dotfiles/bin/git-autobackup"
+args = ["{{ env.HOME }}/dotfiles"]
+start_calendar_interval = [{ hour = 6, minute = 0 }]
+stdout_path = "~/Library/Logs/dotfiles-backup.log"
+stderr_path = "~/Library/Logs/dotfiles-backup.err.log"
+
+# Mac <-> devbox: each commits its edits and takes the other's through GitHub every 10 min (devbox can't reach the Mac; Mac commits nudge devbox at once).
+[bootstrap.macos.launchd.agents.dotfiles-sync]
+program = "~/dotfiles/bin/dotfiles-sync"
+start_interval = 600
+stdout_path = "~/Library/Logs/dotfiles-sync.log"
+stderr_path = "~/Library/Logs/dotfiles-sync.log"
+
+
+[bootstrap.linux.systemd.units.dotfiles-sync]
+description = "Pull dotfiles from GitHub and re-link them"
+exec_start = "~/dotfiles/bin/dotfiles-sync"
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.dotfiles-sync-timer]
+description = "Pull dotfiles every 10 minutes"
+on_boot_sec = "2min"
+on_unit_active_sec = "10min"
+unit = "dotfiles-sync"
+
+
+# Obsidian vault: commit locally (no remote) and refresh a full-history bundle next to the vault in iCloud.
+
+[bootstrap.macos.launchd.agents.obsidian-backup]
+program = "~/dotfiles/bin/git-autobackup"
+args = ["{{ env.HOME }}/Library/Mobile Documents/iCloud~md~obsidian/Documents/ob", "{{ env.HOME }}/Library/Mobile Documents/iCloud~md~obsidian/Documents/backups/ob-history.bundle"]
+start_calendar_interval = [{ hour = 6, minute = 0 }]
+stdout_path = "~/Library/Logs/obsidian-backup.log"
+stderr_path = "~/Library/Logs/obsidian-backup.err.log"
+
+# ---------------------------------------------------------------------------------------------
+# Setup that the sections above can't declare. Runs at the end of every `mise bootstrap`; safe to repeat.
+# ---------------------------------------------------------------------------------------------
+[tasks.bootstrap]
+run = '''
+set -e
+mac() { [ "$(uname)" = Darwin ]; }
+if mac; then
+  for c in karabiner-elements tailscale-app windscribe; do brew list --cask "$c" >/dev/null 2>&1 || brew install --cask "$c"; done
+  # app preferences saved by bin/app-prefs (only for apps with no settings yet)
+  bin/app-prefs import
+fi
+# Claude Code on Linux (on macOS it comes with the Claude cask)
+mac || command -v claude >/dev/null || curl -fsSL https://claude.ai/install.sh | bash
+# rust-analyzer for Claude's rust-analyzer-lsp plugin (comes with the Rust toolchain)
+command -v rustup >/dev/null && { rustup component list --installed 2>/dev/null | grep -q '^rust-analyzer' || rustup component add rust-analyzer; }
+# mastracode: plain npm, because several of its dependencies fail mise's npm trust check
+command -v mastracode >/dev/null || npm install -g mastracode@0.45.0
+# secret scan before every commit in this repo; after each commit, push and nudge the other machine (bin/dotfiles-sync)
+printf '#!/bin/sh\nexec gitleaks git --staged --redact --no-banner\n' > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+printf '#!/bin/sh\n(bin/dotfiles-sync --push >> "$HOME/.local/state/dotfiles-sync.log" 2>&1 &)\n' > .git/hooks/post-commit && chmod +x .git/hooks/post-commit
+mkdir -p "$HOME/.local/state"
+# devbox: keep systemd user timers running while logged out
+mac || loginctl show-user "$USER" -p Linger 2>/dev/null | grep -q yes || sudo loginctl enable-linger "$USER"
+# what every agent's bash reads, by one path on both machines (BASH_ENV in .claude/settings.json; devbox: bin/devbox-system)
+mac && ln -sfn "$HOME/dotfiles/bin/agent-env.sh" /opt/homebrew/etc/agent-env.sh
+'''
+
+# ---------------------------------------------------------------------------------------------
+# macOS settings (captured from this Mac, 2026-10-17)
+# ---------------------------------------------------------------------------------------------
+[bootstrap.macos.dock]
+autohide = true
+orientation = "right"
+show_recents = false
+
+[bootstrap.macos.finder]
+show_all_files = false
+show_pathbar = true
+preferred_view_style = "list"
+
+[bootstrap.macos.keyboard]
+key_repeat = 1
+initial_key_repeat = 15
+press_and_hold = false
+
+[bootstrap.macos.trackpad]
+tap_to_click = true
+
+[bootstrap.macos.defaults."com.apple.dock"]
+"autohide-delay" = 0.0
+"tilesize" = 46.0
+"magnification" = false
+"minimize-to-application" = true
+"mineffect" = "genie"
+"mru-spaces" = false          # don't reorder Spaces by recent use
+"wvous-br-corner" = 1         # no hot corner
+
+# MonitorControl: the MacBook's brightness keys stay macOS's (MacBook only); the Dell changes only on
+# Ctrl+Opt+Cmd+F14/F15, which Karabiner sends from the Corne's knob and from Super + the MacBook keys.
+[bootstrap.macos.defaults."app.monitorcontrol.MonitorControl"]
+"keyboardBrightness" = 1          # custom shortcuts only, never the brightness keys
+"multiKeyboardBrightness" = 1     # every screen it controls...
+"isDisabled(ColorLCD155241039@1)" = true                # ...minus the MacBook's own
+"isDisabled(ColorLCD|DELLU2725QE155241039@1)" = true
+"KeyboardShortcuts_brightnessDown" = '{"carbonKeyCode":107,"carbonModifiers":6400}'
+"KeyboardShortcuts_brightnessUp" = '{"carbonKeyCode":113,"carbonModifiers":6400}'
+
+[bootstrap.macos.defaults."com.apple.finder"]
+"FXDefaultSearchScope" = "SCcf"                       # search the current folder
+"NewWindowTarget" = "PfHm"
+"NewWindowTargetPath" = "file:///Users/maxktz/Downloads/"
+"ShowExternalHardDrivesOnDesktop" = false
+"ShowHardDrivesOnDesktop" = false
+"ShowRemovableMediaOnDesktop" = false
+
+[bootstrap.macos.defaults.NSGlobalDomain]
+"AppleInterfaceStyle" = "Dark"
+"NSAutomaticCapitalizationEnabled" = false
+"AppleKeyboardUIMode" = 2                 # Tab moves focus between all controls
+"com.apple.keyboard.fnState" = false
+"AppleMenuBarVisibleInFullscreen" = false
+"com.apple.trackpad.scaling" = 3.0
+
+
+# Trackpad gestures (all of them, from this Mac)
+[bootstrap.macos.defaults."com.apple.AppleMultitouchTrackpad"]
+"ActuateDetents" = 1
+"Clicking" = true
+"DragLock" = 0
+"Dragging" = false
+"FirstClickThreshold" = 0
+"ForceSuppressed" = false
+"SecondClickThreshold" = 0
+"TrackpadCornerSecondaryClick" = 0
+"TrackpadFiveFingerPinchGesture" = 2
+"TrackpadFourFingerHorizSwipeGesture" = 2
+"TrackpadFourFingerPinchGesture" = 2
+"TrackpadFourFingerVertSwipeGesture" = 2
+"TrackpadHandResting" = true
+"TrackpadHorizScroll" = 1
+"TrackpadMomentumScroll" = true
+"TrackpadPinch" = 1
+"TrackpadRightClick" = true
+"TrackpadRotate" = 1
+"TrackpadScroll" = true
+"TrackpadThreeFingerDrag" = true
+"TrackpadThreeFingerHorizSwipeGesture" = 0
+"TrackpadThreeFingerTapGesture" = 0
+"TrackpadThreeFingerVertSwipeGesture" = 0
+"TrackpadTwoFingerDoubleTapGesture" = 1
+"TrackpadTwoFingerFromRightEdgeSwipeGesture" = 3
+"USBMouseStopsTrackpad" = 0
+
+# Input languages: ABC and Russian; Fn key does nothing
+[bootstrap.macos.defaults."com.apple.HIToolbox"]
+"AppleEnabledInputSources" = [{ "InputSourceKind" = "Keyboard Layout", "KeyboardLayout ID" = 252, "KeyboardLayout Name" = "ABC" }, { "Bundle ID" = "com.apple.CharacterPaletteIM", "InputSourceKind" = "Non Keyboard Input Method" }, { "Bundle ID" = "com.apple.PressAndHold", "InputSourceKind" = "Non Keyboard Input Method" }, { "Bundle ID" = "com.apple.inputmethod.ironwood", "InputSourceKind" = "Non Keyboard Input Method" }, { "InputSourceKind" = "Keyboard Layout", "KeyboardLayout ID" = 19456, "KeyboardLayout Name" = "Russian" }]
+"AppleFnUsageType" = 0
+
+# Keyboard shortcuts in System Settings (which built-in ones are disabled, e.g. Spotlight's Cmd+Space)
+[bootstrap.macos.defaults."com.apple.symbolichotkeys"]
+"AppleSymbolicHotKeys" = { "118" = { "enabled" = false, "value" = { "parameters" = [49, 18, 262144], "type" = "standard" } }, "119" = { "enabled" = false, "value" = { "parameters" = [50, 19, 262144], "type" = "standard" } }, "120" = { "enabled" = false, "value" = { "parameters" = [65535, 20, 262144], "type" = "standard" } }, "121" = { "enabled" = false, "value" = { "parameters" = [113, 12, 262144], "type" = "standard" } }, "122" = { "enabled" = false, "value" = { "parameters" = [119, 13, 262144], "type" = "standard" } }, "123" = { "enabled" = true, "value" = { "parameters" = [101, 14, 262144], "type" = "standard" } }, "124" = { "enabled" = true, "value" = { "parameters" = [114, 15, 262144], "type" = "standard" } }, "125" = { "enabled" = false, "value" = { "parameters" = [65535, 28, 262144], "type" = "standard" } }, "126" = { "enabled" = false, "value" = { "parameters" = [65535, 25, 262144], "type" = "standard" } }, "127" = { "enabled" = false, "value" = { "parameters" = [65535, 29, 262144], "type" = "standard" } }, "15" = { "enabled" = false }, "16" = { "enabled" = false }, "164" = { "enabled" = false, "value" = { "parameters" = [65535, 65535, 0], "type" = "standard" } }, "17" = { "enabled" = false }, "176" = { "enabled" = true, "value" = { "parameters" = [32, 54, 1048592], "type" = "SAE1.0" } }, "18" = { "enabled" = false }, "184" = { "enabled" = false, "value" = { "parameters" = [53, 23, 1179648], "type" = "standard" } }, "19" = { "enabled" = false }, "20" = { "enabled" = false }, "21" = { "enabled" = false }, "22" = { "enabled" = false }, "23" = { "enabled" = false }, "24" = { "enabled" = false }, "25" = { "enabled" = false }, "26" = { "enabled" = false }, "27" = { "enabled" = true, "value" = { "parameters" = [65535, 48, 524288], "type" = "standard" } }, "28" = { "enabled" = false, "value" = { "parameters" = [51, 20, 1179648], "type" = "standard" } }, "29" = { "enabled" = false, "value" = { "parameters" = [51, 20, 1441792], "type" = "standard" } }, "30" = { "enabled" = false, "value" = { "parameters" = [52, 21, 1179648], "type" = "standard" } }, "31" = { "enabled" = false, "value" = { "parameters" = [52, 21, 1441792], "type" = "standard" } }, "52" = { "enabled" = false, "value" = { "parameters" = [100, 2, 1572864], "type" = "standard" } }, "60" = { "enabled" = true, "value" = { "parameters" = [32, 49, 262144], "type" = "standard" } }, "61" = { "enabled" = false, "value" = { "parameters" = [32, 49, 786432], "type" = "standard" } }, "64" = { "enabled" = false, "value" = { "parameters" = [32, 49, 524288], "type" = "standard" } }, "65" = { "enabled" = false, "value" = { "parameters" = [32, 49, 1572864], "type" = "standard" } }, "79" = { "enabled" = false, "value" = { "parameters" = [65535, 123, 8650752], "type" = "standard" } }, "80" = { "enabled" = true, "value" = { "parameters" = [65535, 123, 8781824], "type" = "standard" } }, "81" = { "enabled" = false, "value" = { "parameters" = [65535, 124, 8650752], "type" = "standard" } }, "82" = { "enabled" = true, "value" = { "parameters" = [65535, 124, 8781824], "type" = "standard" } } }
+
+[bootstrap.macos.defaults."com.apple.menuextra.clock"]
+"ShowSeconds" = true
+
+[bootstrap.macos.defaults."com.apple.WindowManager"]
+"EnableStandardClickToShowDesktop" = false   # clicking the wallpaper doesn't reveal the desktop
+"GloballyEnabled" = false                     # Stage Manager off
+
+[bootstrap.macos.login_items]
+apps = [
+  "/Applications/ActivityWatch.app",
+  "/Applications/Macs Fan Control.app",
+  "/Applications/Shottr.app",
+  "/Applications/Tinycast.app",
+  "/Applications/Wispr Flow.app",
+  "/Users/maxktz/Library/Application Support/Figma/FigmaAgent.app",
+]
+
+[bootstrap.hooks]
+post-defaults = "killall Dock Finder SystemUIServer 2>/dev/null || true"
+# cargo tools in mise/config.toml need a Rust toolchain; apt's rustup starts without one (runs before the tools step)
+post-packages = "command -v rustup >/dev/null && ! rustup toolchain list | grep -q stable && rustup default stable || true"

@@ -1,0 +1,78 @@
+#!/bin/zsh
+# git-autobackup <repo-path>
+# Daily auto-backup for a git repo. Commits all changes; pushes only if a remote
+# exists (so local-only repos like the Obsidian vault commit but never leave the
+# device). On failure or skip, fires a macOS notification. Run by launchd.
+# Paths listed in the repo's .autobackup-ignore (one per line, # comments) are left out: their changes land
+# only when someone commits them.
+set -euo pipefail
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+repo="${1:?usage: git-autobackup <repo-path> [bundle-dest]}"
+bundle_dest="${2:-}"  # optional: refresh a single-file `git bundle` (full history) here
+name="$(basename "$repo")"
+
+make_bundle() {
+  [[ -n "$bundle_dest" ]] || return 0
+  mkdir -p "$(dirname "$bundle_dest")"
+  git bundle create "$bundle_dest.tmp" --all
+  git bundle verify "$bundle_dest.tmp" >/dev/null
+  mv "$bundle_dest.tmp" "$bundle_dest"
+  echo "$(date -u +%FT%TZ) bundle refreshed: $bundle_dest"
+}
+
+notify() {  # notify <message>
+  osascript -e "display notification \"$1\" with title \"Auto Backup: $name\" sound name \"Basso\"" >/dev/null 2>&1 || true
+}
+notify_failure() {
+  local code=$?
+  notify "Backup FAILED (exit $code) — see ~/Library/Logs"
+  exit "$code"
+}
+trap notify_failure ERR
+
+cd "$repo" || { notify "repo not found: $repo"; exit 1; }
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { notify "not a git repo: $repo"; exit 1; }
+
+# Don't touch a repo with a git operation already in progress.
+gd="$(git rev-parse --git-dir)"
+if [[ -d "$gd/rebase-merge" || -d "$gd/rebase-apply" || -f "$gd/MERGE_HEAD" || -f "$gd/index.lock" ]]; then
+  echo "$(date -u +%FT%TZ) skip: git operation in progress"
+  notify "Skipped: git operation in progress"
+  exit 0
+fi
+
+spec=(.)
+if [[ -f .autobackup-ignore ]]; then
+  while IFS= read -r p; do
+    p="${p%%#*}"; p="${p//[[:space:]]/}"
+    [[ -n "$p" ]] && spec+=(":(exclude)$p")
+  done < .autobackup-ignore
+fi
+
+git add -A -- "${spec[@]}"
+if git diff --cached --quiet -- "${spec[@]}"; then
+  echo "$(date -u +%FT%TZ) no changes"
+  [[ -z "$bundle_dest" || -f "$bundle_dest" ]] || make_bundle
+  exit 0
+fi
+
+msg="auto backup $(date +%F)"
+if git remote | grep -q .; then
+  # Repo has a remote -> block secrets, commit, push.
+  command -v gitleaks >/dev/null 2>&1 && gitleaks protect --staged --redact --no-banner
+  git commit -m "$msg" -- "${spec[@]}"
+  # A post-commit hook may push the same commit first (dotfiles does), and GitHub then rejects this push
+  # ("cannot lock ref"); that's fine as long as the remote has the commit.
+  if ! git push; then
+    sleep 5
+    git fetch --quiet
+    git merge-base --is-ancestor HEAD '@{push}'
+  fi
+  echo "$(date -u +%FT%TZ) committed + pushed: $msg"
+else
+  # Local-only repo (e.g. the vault) -> commit, never push.
+  git commit -m "$msg" -- "${spec[@]}"
+  echo "$(date -u +%FT%TZ) committed (local-only): $msg"
+fi
+make_bundle

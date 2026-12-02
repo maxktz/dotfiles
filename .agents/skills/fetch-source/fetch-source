@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+#
+# fetch-source: clone an open-source repo into a local cache and print its path.
+#
+# Thin wrapper around `git clone --depth 1`. Behaves like git on errors
+# (no clone/fetch errors are wrapped or suppressed). It does NOT search the
+# source — it just makes a clean checkout available locally and prints the
+# directory so the caller can grep/read it directly.
+#
+# Usage:
+#   fetch-source <repo> [ref]   # ensure repo is cached & fresh, print its path
+#   fetch-source list           # list cached repos
+#   fetch-source prune          # delete repos not accessed in PRUNE_DAYS
+#   fetch-source remove <repo>  # delete one cached repo
+#
+#   <repo>  owner/repo (assumes GitHub) | https URL | git@host:owner/repo
+#   [ref]   branch or tag, honored at first clone; pinned refs are never refreshed
+#
+# Auth: uses the host's existing git credentials (https credential helper / ssh),
+# so private repos work if the user is already authed.
+
+set -euo pipefail
+
+# ---- Config -----------------------------------------------------------------
+CACHE_ROOT="${REPO_CLONES_CACHE:-$HOME/.cache/repo-clones}"
+REFRESH_DAYS=2     # re-fetch a branch checkout if older than this
+PRUNE_DAYS=30      # delete a repo not accessed within this many days
+# -----------------------------------------------------------------------------
+
+# Globals set by normalize(): HOST OWNER REPO URL DEST META_DIR ACCESSED REFRESHED
+normalize() {
+  local input="$1" path
+  case "$input" in
+    git@*:*)
+      HOST="${input#git@}"; HOST="${HOST%%:*}"
+      path="${input#*:}"; path="${path%.git}"
+      URL="$input"
+      ;;
+    ssh://*|https://*|http://*)
+      path="${input#*://}"; path="${path#*@}"   # drop scheme + optional user@
+      HOST="${path%%/*}"
+      path="${path#*/}"; path="${path%.git}"
+      URL="$input"
+      ;;
+    */*)
+      HOST="github.com"
+      path="${input%.git}"
+      URL="https://github.com/$path.git"
+      ;;
+    *)
+      echo "error: cannot parse repo '$input' (use owner/repo or a git URL)" >&2
+      exit 2
+      ;;
+  esac
+  OWNER="${path%%/*}"
+  REPO="${path##*/}"
+  if [ -z "$OWNER" ] || [ -z "$REPO" ] || [ "$OWNER" = "$path" ]; then
+    echo "error: cannot parse repo '$input' (expected owner/repo)" >&2
+    exit 2
+  fi
+  META_DIR="$CACHE_ROOT/$HOST/$OWNER"
+  DEST="$META_DIR/$REPO"
+  ACCESSED="$META_DIR/.$REPO.accessed"   # sibling markers, keep checkout pristine
+  REFRESHED="$META_DIR/.$REPO.refreshed"
+}
+
+is_stale() {
+  local marker="$1"
+  [ -e "$marker" ] || return 0
+  [ -n "$(find "$marker" -mtime +"$REFRESH_DAYS" 2>/dev/null)" ]
+}
+
+# Delete any cached repo whose access marker is older than PRUNE_DAYS.
+prune() {
+  [ -d "$CACHE_ROOT" ] || return 0
+  local marker dir base repo
+  while IFS= read -r marker; do
+    dir="$(dirname "$marker")"
+    base="$(basename "$marker")"   # .<repo>.accessed
+    base="${base#.}"; repo="${base%.accessed}"
+    rm -rf "$dir/$repo" "$dir/.$repo.accessed" "$dir/.$repo.refreshed"
+  done < <(find "$CACHE_ROOT" -type f -name '.*.accessed' -mtime +"$PRUNE_DAYS" 2>/dev/null)
+}
+
+cmd_get() {
+  [ $# -ge 1 ] || { echo "error: get requires <repo>" >&2; exit 2; }
+  local ref="${2:-}"
+  normalize "$1"
+  mkdir -p "$META_DIR"
+
+  if [ ! -d "$DEST/.git" ]; then
+    if [ -n "$ref" ]; then
+      git clone --depth 1 --branch "$ref" "$URL" "$DEST"
+    else
+      git clone --depth 1 "$URL" "$DEST"
+    fi
+    touch "$REFRESHED"
+  elif [ -z "$ref" ] && is_stale "$REFRESHED"; then
+    git -C "$DEST" fetch --depth 1 origin
+    git -C "$DEST" reset --hard '@{u}'
+    touch "$REFRESHED"
+  fi
+
+  touch "$ACCESSED"
+  prune
+  printf '%s\n' "$DEST"
+}
+
+cmd_list() {
+  [ -d "$CACHE_ROOT" ] || return 0
+  local g
+  while IFS= read -r g; do
+    dirname "${g#"$CACHE_ROOT"/}"
+  done < <(find "$CACHE_ROOT" -type d -name .git -prune -print 2>/dev/null)
+}
+
+cmd_remove() {
+  [ $# -ge 1 ] || { echo "error: remove requires <repo>" >&2; exit 2; }
+  normalize "$1"
+  rm -rf "$DEST" "$ACCESSED" "$REFRESHED"
+  echo "removed $HOST/$OWNER/$REPO"
+}
+
+usage() {
+  sed -n '3,22p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+case "${1:-}" in
+  ""|-h|--help) usage ;;
+  list)         cmd_list ;;
+  prune)        prune ;;
+  remove)       shift; cmd_remove "$@" ;;
+  get)          shift; cmd_get "$@" ;;
+  *)            cmd_get "$@" ;;
+esac

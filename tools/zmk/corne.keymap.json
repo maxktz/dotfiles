@@ -1,0 +1,86 @@
+{
+  "keyboard": "Corne Choc BT",
+  "layers": [
+    {
+      "name": "QWERTY",
+      "rows": [
+        ["&kp TAB",                  "&kp Q",                    "&kp W",                    "&kp E",                    "&kp R",                    "&kp T",                    "&kp C_MUTE",                  "&kp C_PP",                 "&kp Y",                    "&kp U",                    "&kp I",                    "&kp O",                    "&kp P",                    "&kp BSPC"],
+        ["&mt LCTRL ESC",            "&kp A",                    "&kp S",                    "&kp D",                    "&kp F",                    "&kp G",                    "&kp LALT",                    "&kp RALT",                 "&kp H",                    "&kp J",                    "&kp K",                    "&kp L",                    "&kp SEMI",                 "&kp SQT"],
+        ["&kp LSHFT",                "&kp Z",                    "&kp X",                    "&kp C",                    "&kp V",                    "&kp B",                       "&kp N",                    "&kp M",                    "&kp COMMA",                "&kp DOT",                  "&kp FSLH",                 "&kp RET"],
+        ["&mo NUMBER",               "&kp LGUI",                 "&kp SPACE",                   "&kp RGUI",                 "&mo SYMBOL",               "&kp LALT"]
+      ]
+    },
+    {
+      "name": "NUMBER",
+      "rows": [
+        ["&kp TAB",                  "&kp N1",                   "&kp N2",                   "&kp N3",                   "&kp N4",                   "&kp N5",                   "&kp LCTRL",                   "&kp RCTRL",                "&kp N6",                   "&kp N7",                   "&kp N8",                   "&kp N9",                   "&kp N0",                   "&kp BSPC"],
+        ["&trans",                   "&bt SELECT_PROFILE 0",     "&none",                    "&none",                    "&none",                    "&none",                    "&kp LALT",                    "&kp RALT",                 "&kp LEFT",                 "&kp DOWN",                 "&kp UP",                   "&kp RIGHT",                "&trans",                   "&trans"],
+        ["&kp LSHFT",                "&none",                    "&underglow TOGGLE_ON_OFF", "&sys_reset",               "&bootloader",              "&studio_unlock",              "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&kp SPACE",                   "&trans",                   "&trans",                   "&trans"]
+      ]
+    },
+    {
+      "name": "SYMBOL",
+      "rows": [
+        ["&kp TAB",                  "&kp LS(N1)",               "&kp LS(N2)",               "&kp LS(N3)",               "&kp LS(N4)",               "&kp LS(N5)",               "&kp LCTRL",                   "&kp RCTRL",                "&kp LS(N6)",               "&kp LS(N7)",               "&kp LS(N8)",               "&kp LS(N9)",               "&kp LS(N0)",               "&kp BSPC"],
+        ["&trans",                   "&underglow HUE_DOWN",      "&underglow HUE_UP",        "&trans",                   "&trans",                   "&trans",                   "&kp LALT",                    "&kp RALT",                 "&kp MINUS",                "&kp EQUAL",                "&kp LBKT",                 "&kp RBKT",                 "&kp BSLH",                 "&kp GRAVE"],
+        ["&kp LSHFT",                "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&kp LS(MINUS)",            "&kp LS(EQUAL)",            "&kp LS(LBKT)",             "&kp LS(RBKT)",             "&kp LS(BSLH)",             "&kp LS(GRAVE)"],
+        ["&trans",                   "&trans",                   "&kp SPACE",                   "&trans",                   "&trans",                   "&trans"]
+      ]
+    },
+    {
+      "name": "EXTRA 1",
+      "rows": [
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans"]
+      ]
+    },
+    {
+      "name": "EXTRA 2",
+      "rows": [
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans"]
+      ]
+    },
+    {
+      "name": "EXTRA 3",
+      "rows": [
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans"]
+      ]
+    },
+    {
+      "name": "EXTRA 4",
+      "rows": [
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans"]
+      ]
+    },
+    {
+      "name": "EXTRA 5",
+      "rows": [
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans"]
+      ]
+    },
+    {
+      "name": "EXTRA 6",
+      "rows": [
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans",                   "&trans"],
+        ["&trans",                   "&trans",                   "&trans",                      "&trans",                   "&trans",                   "&trans"]
+      ]
+    }
+  ]
+}

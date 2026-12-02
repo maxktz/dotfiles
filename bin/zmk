@@ -1,0 +1,6 @@
+#!/bin/sh
+# The Corne's keymap over Bluetooth; see ~/dotfiles/tools/zmk/README.md
+dir="$HOME/dotfiles/tools/zmk"
+[ -x "$dir/ble/zmk-ble" ] || "$dir/ble/build" >&2 || exit 1
+[ -d "$dir/node_modules" ] || (cd "$dir" && npm ci --ignore-scripts --silent) >&2 || exit 1
+exec bun "$dir/zmk.ts" "$@"

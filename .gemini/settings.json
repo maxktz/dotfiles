@@ -1,0 +1,103 @@
+{
+  "hooks": {
+    "BeforeAgent": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'if [ -n \"$ZED_AGENT_SESSION_STATE_FILE\" ]; then\n  umask 077\n  temp=\"$ZED_AGENT_SESSION_STATE_FILE.tmp.$$\"\n  { printf \"%s\" \"$1\"; cat; printf \"}\\n\"; } > \"$temp\" && mv \"$temp\" \"$ZED_AGENT_SESSION_STATE_FILE\"\nelse\n  cat >/dev/null\nfi' sh '{\"agent\":\"gemini\",\"event\":\"BeforeAgent\",\"subcommand\":\"prompt-submit\",\"payload\":'",
+            "timeout": 10000
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/maxktz/.superset/hooks/gemini-hook.sh"
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'if [ -n \"$ZED_AGENT_SESSION_STATE_FILE\" ]; then\n  umask 077\n  temp=\"$ZED_AGENT_SESSION_STATE_FILE.tmp.$$\"\n  { printf \"%s\" \"$1\"; cat; printf \"}\\n\"; } > \"$temp\" && mv \"$temp\" \"$ZED_AGENT_SESSION_STATE_FILE\"\nelse\n  cat >/dev/null\nfi' sh '{\"agent\":\"gemini\",\"event\":\"AfterAgent\",\"subcommand\":\"stop\",\"payload\":'",
+            "timeout": 10000
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/maxktz/.superset/hooks/gemini-hook.sh"
+          }
+        ]
+      }
+    ],
+    "AfterTool": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/maxktz/.superset/hooks/gemini-hook.sh"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "name": "tokentracker",
+            "type": "command",
+            "command": "/usr/bin/env node /Users/maxktz/.tokentracker/bin/notify.cjs --source=gemini"
+          }
+        ],
+        "matcher": "exit|clear|logout|prompt_input_exit|other"
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'if [ -n \"$ZED_AGENT_SESSION_STATE_FILE\" ]; then\n  umask 077\n  temp=\"$ZED_AGENT_SESSION_STATE_FILE.tmp.$$\"\n  { printf \"%s\" \"$1\"; cat; printf \"}\\n\"; } > \"$temp\" && mv \"$temp\" \"$ZED_AGENT_SESSION_STATE_FILE\"\nelse\n  cat >/dev/null\nfi' sh '{\"agent\":\"gemini\",\"event\":\"SessionEnd\",\"subcommand\":\"session-end\",\"payload\":'",
+            "timeout": 10000
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/maxktz/.superset/hooks/gemini-hook.sh"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'if [ -n \"$ZED_AGENT_SESSION_STATE_FILE\" ]; then\n  umask 077\n  temp=\"$ZED_AGENT_SESSION_STATE_FILE.tmp.$$\"\n  { printf \"%s\" \"$1\"; cat; printf \"}\\n\"; } > \"$temp\" && mv \"$temp\" \"$ZED_AGENT_SESSION_STATE_FILE\"\nelse\n  cat >/dev/null\nfi' sh '{\"agent\":\"gemini\",\"event\":\"SessionStart\",\"subcommand\":\"session-start\",\"payload\":'",
+            "timeout": 10000
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/maxktz/.superset/hooks/gemini-hook.sh"
+          }
+        ]
+      }
+    ]
+  },
+  "tools": {
+    "enableHooks": true
+  }
+}

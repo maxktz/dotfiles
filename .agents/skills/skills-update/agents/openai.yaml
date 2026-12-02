@@ -1,0 +1,7 @@
+interface:
+  display_name: Skills Update
+  short_description: Update and diff personal skills
+  default_prompt: Use $skills-update to update external skills or compare
+    Max-owned skills against upstream refs.
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Move a Claude Code session transcript to another directory and resume it there.
+#
+#   ccmove <target-dir>
+#       Infer the session id from $CLAUDE_CODE_SESSION_ID (run in Claude Code
+#       shell mode). Prints the self-contained command and copies it to the
+#       clipboard. Paste it in a fresh shell after quitting.
+#
+#   ccmove --claude <session-id> <target-dir>
+#       Do it now: move the transcript and exec `claude --resume` in <target-dir>.
+set -euo pipefail
+
+# Encode a path the way Claude Code names project folders: every
+# non-alphanumeric char -> '-' (covers '/', '.', spaces, '~', '_', ...),
+# with no dash collapsing.
+encode() { printf '%s' "${1//[^a-zA-Z0-9]/-}"; }
+
+PROJ_ROOT="$HOME/.claude/projects"
+
+MODE="print"
+if [ "${1:-}" = "--claude" ]; then
+  MODE="run"
+  SID="${2:-}"
+  TARGET="${3:-}"
+else
+  SID="${CLAUDE_CODE_SESSION_ID:-}"
+  TARGET="${1:-}"
+fi
+
+if [ -z "$TARGET" ]; then
+  echo "usage: ccmove <target-dir>   |   ccmove --claude <session-id> <target-dir>" >&2
+  exit 1
+fi
+if [ -z "$SID" ]; then
+  echo "error: no session id (set \$CLAUDE_CODE_SESSION_ID or pass --claude <id>)" >&2
+  exit 1
+fi
+
+TARGET="${TARGET/#\~/$HOME}"
+if [ ! -d "$TARGET" ]; then
+  echo "error: not a directory: $TARGET" >&2
+  exit 1
+fi
+# Use the physical path: Claude Code resolves symlinks when naming the
+# project folder, so a symlinked target must be encoded by its real path.
+ABS="$(cd "$TARGET" && pwd -P)"
+DEST_DIR="$PROJ_ROOT/$(encode "$ABS")"
+DEST="$DEST_DIR/$SID.jsonl"
+
+if [ "$MODE" = "run" ]; then
+  if [ ! -f "$DEST" ]; then
+    SRC="$(find "$PROJ_ROOT" -maxdepth 2 -name "$SID.jsonl" 2>/dev/null | head -1)"
+    if [ -z "$SRC" ]; then
+      echo "error: transcript $SID.jsonl not found under $PROJ_ROOT" >&2
+      exit 1
+    fi
+    mkdir -p "$DEST_DIR"
+    mv "$SRC" "$DEST"
+  fi
+  cd "$ABS"
+  exec claude --resume "$SID"
+fi
+
+# print mode --------------------------------------------------------------
+SRC="$(find "$PROJ_ROOT" -maxdepth 2 -name "$SID.jsonl" 2>/dev/null | head -1)"
+if [ -z "$SRC" ]; then
+  echo "error: transcript $SID.jsonl not found under $PROJ_ROOT" >&2
+  exit 1
+fi
+if [ "$SRC" = "$DEST" ]; then
+  echo "session already lives in $ABS — nothing to do"
+  exit 0
+fi
+
+CMD="ccmove --claude $SID \"$ABS\""
+printf '%s' "$CMD" | pbcopy 2>/dev/null && COPIED=" (copied to clipboard)" || COPIED=""
+echo "Quit this session, then paste${COPIED}:"
+echo
+echo "$CMD"

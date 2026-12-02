@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+"""dotfiles-public: build the public copy of this repo in its own git repo, one commit per run.
+
+  dotfiles-public                 export HEAD, check it, commit to the public build if every check passes
+  dotfiles-public --check         export and check only; nothing is committed (exit 1 on any finding)
+  dotfiles-public -m "message"    commit message (default: "Update <date>")
+  dotfiles-public --out <dir>     the public build repo (default ~/.local/share/dotfiles-public, or $DOTFILES_PUBLIC_DIR)
+
+What gets exported: the committed tree at HEAD (never uncommitted edits), minus
+  - every path matched by .public-exclude (gitignore syntax, trailing `# reason` comments allowed),
+  - every private block: from a line containing `>>>` + ` private` to the next line containing `<<<` + ` private`
+    (written without the quotes and plus; markers included), in any file and comment syntax (`#`, `//`, `<!-- -->`),
+  - symlinks whose target isn't exported,
+  - then copies .public/<path> over <path>: files that exist only in the public copy, or replace a private one
+    wholesale (the public README),
+  - and runs the filters in .public-filters on what's left: structured edits for files a tool rewrites, where
+    private blocks wouldn't survive (Codex's trusted-project list, TinyCast's snippets).
+Inside a private block, a comment line starting `public: ` becomes the text after it, so a block can carry its
+public stand-in:  `# public: Host example` -> `Host example`,  `<!-- public: see AGENTS.md -->` -> `see AGENTS.md`.
+
+Checks, all must pass before anything is committed:
+  gitleaks     `gitleaks dir` on the export
+  markers      every pattern in .public-markers (internal names, hostnames, emails, IPs, token shapes)
+  ignored      no exported file matches the repo's .gitignore rules (tracked by force or by accident)
+  blocks       no unbalanced private markers left
+  size         no file over 1 MB
+Findings print as path:line and a label, never the matched text.
+
+The public repo has no remote until one is added by hand; this script never pushes.
+"""
+import argparse, datetime, fnmatch, os, re, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+SRC = Path(__file__).resolve().parent.parent
+MAX_BYTES = 1_000_000
+BEGIN, END, KEEP = ">>> " + "private", "<<< " + "private", "public: "   # split so this file has no markers
+LINEMAP = {}   # exported file -> source line number of each kept line, so findings point at the source
+KEEP_RX = re.compile(r"^\s*(?:#|//|--|;|<!--)\s?public: (.*?)(?:\s*-->)?\s*$")
+
+
+def git(*args, cwd=SRC, check=True, **kw):
+    return subprocess.run(["git", *args], cwd=cwd, check=check, capture_output=True, **kw)
+
+
+def head_text(rel):
+    """A file as committed at HEAD, so the rules and the exported tree always come from the same commit."""
+    r = git("show", f"HEAD:{rel}", check=False)
+    return r.stdout.decode() if r.returncode == 0 else None
+
+
+def exclude_patterns():
+    """.public-exclude with trailing comments removed, as git exclude lines."""
+    lines = []
+    for raw in (head_text(".public-exclude") or "").splitlines():
+        line = re.sub(r"\s+#.*$", "", raw).rstrip()
+        if line and not line.lstrip().startswith("#"):
+            lines.append(line)
+    return lines
+
+
+def excluded(tmp):
+    pat = Path(tmp) / "exclude"
+    pat.write_text("\n".join(exclude_patterns()) + "\n")
+    out = git("ls-files", "-z", "-c", "-i", f"--exclude-from={pat}").stdout
+    return set(p for p in out.decode().split("\0") if p)
+
+
+def strip_blocks(path, rel, findings):
+    try:
+        text = path.read_text()
+    except (UnicodeDecodeError, OSError):
+        return
+    if BEGIN not in text and END not in text:
+        return
+    out, src, inside, start = [], [], False, 0
+    for n, line in enumerate(text.splitlines(keepends=True), 1):
+        if BEGIN in line:
+            if inside:
+                findings.append((rel, n, "blocks: a private block opens inside another"))
+            inside, start = True, n
+        elif END in line:
+            if not inside:
+                findings.append((rel, n, "blocks: a private block closes without opening"))
+            inside = False
+        elif inside:
+            m = KEEP_RX.match(line)
+            if m:
+                out.append(m.group(1) + "\n")
+                src.append(n)
+        else:
+            out.append(line)
+            src.append(n)
+    if inside:
+        findings.append((rel, start, "blocks: a private block never closes"))
+    path.write_text("".join(out))
+    LINEMAP[rel] = src
+
+
+def export(dest, tmp, findings):
+    """Write HEAD minus exclusions and private blocks into dest; return the exported paths."""
+    skip = excluded(tmp)
+    files = [p for p in git("ls-files", "-z").stdout.decode().split("\0") if p and p not in skip]
+    tar = Path(tmp) / "head.tar"
+    git("archive", "--format=tar", "-o", str(tar), "HEAD", "--", *files) if files else None
+    subprocess.run(["tar", "-xf", str(tar), "-C", str(dest)], check=True)
+    kept = set(files)
+    for rel in sorted(k for k in kept if k.startswith(".public/")):   # overlays: .public/<path> -> <path>
+        target = rel[len(".public/"):]
+        (dest / target).parent.mkdir(parents=True, exist_ok=True)
+        if (dest / target).is_symlink() or (dest / target).exists():
+            (dest / target).unlink()
+        (dest / rel).rename(dest / target)
+        kept.discard(rel)
+        kept.add(target)
+    shutil.rmtree(dest / ".public", ignore_errors=True)
+    for rel in sorted(kept):
+        p = dest / rel
+        if p.is_symlink():
+            target = os.path.normpath(os.path.join(os.path.dirname(rel), os.readlink(p)))
+            if target.startswith("../"):   # repo paths mirror ~, so ../.agents from the repo root is ~/.agents = .agents
+                target = target[3:]
+            if os.path.isabs(os.readlink(p)) or not any(k == target or k.startswith(target + "/") for k in kept):
+                p.unlink()
+                kept.discard(rel)
+            continue
+        strip_blocks(p, rel, findings)
+    return kept, len(skip)
+
+
+def toml_drop_tables(text, args):
+    """Drop every [table] / [[array]] whose name matches one of the regexes, with its body."""
+    rxs = [re.compile(a) for a in args]
+    out, drop = [], False
+    for line in text.splitlines(keepends=True):
+        m = re.match(r"\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*(#.*)?$", line)
+        if m:
+            drop = any(r.search(m.group(1)) for r in rxs)
+        if not drop:
+            out.append(line)
+    return re.sub(r"\n{3,}", "\n\n", "".join(out))
+
+
+def json_empty(text, args):
+    """Empty the values at the given dotted keys (dict -> {}, list -> [], string -> "", else null)."""
+    import json
+    data = json.loads(text)
+    for key in args:
+        *parents, last = key.split(".")
+        node = data
+        for k in parents:
+            node = node.get(k) if isinstance(node, dict) else None
+        if isinstance(node, dict) and last in node:
+            v = node[last]
+            node[last] = {} if isinstance(v, dict) else [] if isinstance(v, list) else "" if isinstance(v, str) else None
+    indent = len(re.match(r"\{\n( *)", text).group(1)) if re.match(r"\{\n( *)", text) else 2
+    return json.dumps(data, indent=indent, ensure_ascii=False) + ("\n" if text.endswith("\n") else "")
+
+
+def toml_drop_keys(text, args):
+    """Drop single-line `key = value` entries; each arg is `key` (top level) or `table.key`, matched exactly."""
+    import tomllib
+    want, out, table = set(args), [], ""
+    for line in text.splitlines(keepends=True):
+        m = re.match(r"\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*(#.*)?$", line)
+        if m:
+            table = m.group(1)
+        k = re.match(r"\s*([A-Za-z0-9_-]+)\s*=", line)
+        if k and (f"{table}.{k.group(1)}" if table else k.group(1)) in want:
+            continue
+        out.append(line)
+    result = "".join(out)
+    tomllib.loads(result)   # a key with a multi-line value would leave a broken file: fail rather than publish it
+    return result
+
+
+def json_drop(text, args):
+    """Remove the given dotted keys."""
+    import json
+    data = json.loads(text)
+    for key in args:
+        *parents, last = key.split(".")
+        node = data
+        for k in parents:
+            node = node.get(k) if isinstance(node, dict) else None
+        if isinstance(node, dict):
+            node.pop(last, None)
+    indent = len(re.match(r"\{\n( *)", text).group(1)) if re.match(r"\{\n( *)", text) else 2
+    return json.dumps(data, indent=indent, ensure_ascii=False) + ("\n" if text.endswith("\n") else "")
+
+
+FILTERS = {"toml-drop-tables": toml_drop_tables, "toml-drop-keys": toml_drop_keys,
+           "json-empty": json_empty, "json-drop": json_drop}
+
+
+def apply_filters(dest, kept, findings):
+    for raw in (head_text(".public-filters") or "").splitlines():
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        rel, name, args = [p.strip() for p in raw.split("::")]
+        args = [a.strip() for a in args.split(",") if a.strip()]
+        if rel not in kept:
+            findings.append((rel, 0, "filters: file isn't exported (stale entry in .public-filters?)"))
+            continue
+        if name not in FILTERS:
+            findings.append((rel, 0, f"filters: unknown filter {name}"))
+            continue
+        p = dest / rel
+        try:
+            p.write_text(FILTERS[name](p.read_text(), args))
+        except Exception as e:  # a filter that can't run must stop the publish, not skip the file
+            findings.append((rel, 0, f"filters: {name} failed ({type(e).__name__})"))
+        LINEMAP.pop(rel, None)   # line numbers no longer map to the source
+
+
+def read_markers():
+    markers = []
+    text = head_text(".public-markers")
+    if text is None:
+        raise SystemExit("dotfiles-public: .public-markers isn't committed")
+    for raw in text.splitlines():
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        parts = [s.strip() for s in raw.split("::")]
+        label, rx = parts[0], re.compile(parts[1], re.I)
+        globs = [g.strip() for g in parts[2].split(",") if g.strip()] if len(parts) > 2 else []
+        fine = [re.compile(a.strip(), re.I) for a in parts[3].split(",") if a.strip()] if len(parts) > 3 else []
+        markers.append((label, rx, globs, fine))
+    return markers
+
+
+def check_markers(dest, kept, findings):
+    markers = read_markers()
+    for rel in sorted(kept):
+        p = dest / rel
+        if p.is_symlink() or not p.is_file():
+            continue
+        try:
+            lines = p.read_text().splitlines()
+        except (UnicodeDecodeError, OSError):
+            continue
+        for label, rx, globs, fine in markers:
+            if any(fnmatch.fnmatch(rel, g) for g in globs):
+                continue
+            for n, line in enumerate(lines, 1):
+                for m in rx.finditer(line):
+                    if not any(f.fullmatch(m.group(0)) for f in fine):
+                        findings.append((rel, LINEMAP[rel][n - 1] if rel in LINEMAP else n, f"marker: {label}"))
+                        break
+        if any(BEGIN in l or END in l for l in lines):
+            findings.append((rel, 0, "blocks: private marker left after stripping"))
+
+
+def check_ignored(kept, findings):
+    # Only the repo's own .gitignore files: info/exclude is this machine's business.
+    out = git("ls-files", "-z", "-c", "-i", "--exclude-per-directory=.gitignore").stdout.decode()
+    for rel in sorted(set(p for p in out.split("\0") if p) & kept):
+        findings.append((rel, 0, "ignored: tracked but matches .gitignore"))
+
+
+def check_size(dest, kept, findings):
+    for rel in sorted(kept):
+        p = dest / rel
+        if p.is_file() and not p.is_symlink() and p.stat().st_size > MAX_BYTES:
+            findings.append((rel, 0, f"size: {p.stat().st_size // 1024} KB"))
+
+
+def check_gitleaks(dest, findings):
+    if not shutil.which("gitleaks"):
+        findings.append((".", 0, "gitleaks: not installed"))
+        return
+    report = Path(tempfile.mkstemp(suffix=".json")[1])
+    r = subprocess.run(["gitleaks", "dir", str(dest), "--redact", "--no-banner", "--log-level", "error",
+                        "--report-format", "json", "--report-path", str(report)], capture_output=True)
+    if r.returncode != 0:
+        import json
+        try:
+            for f in json.loads(report.read_text() or "[]"):
+                findings.append((os.path.relpath(f["File"], dest), f.get("StartLine", 0), f"gitleaks: {f['RuleID']}"))
+        except ValueError:
+            findings.append((".", 0, f"gitleaks: failed ({r.stderr.decode()[-200:].strip()})"))
+        if not findings:
+            findings.append((".", 0, "gitleaks: exited non-zero"))
+    report.unlink(missing_ok=True)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("-m", "--message")
+    ap.add_argument("--out", default=os.environ.get("DOTFILES_PUBLIC_DIR", str(Path.home() / ".local/share/dotfiles-public")))
+    args = ap.parse_args()
+    out = Path(args.out).expanduser()
+    head = git("rev-parse", "--short", "HEAD").stdout.decode().strip()
+
+    with tempfile.TemporaryDirectory(prefix="dotfiles-public.") as tmp:
+        dest = Path(tmp) / "tree"
+        dest.mkdir()
+        findings = []
+        kept, n_skip = export(dest, tmp, findings)
+        apply_filters(dest, kept, findings)
+        check_markers(dest, kept, findings)
+        check_ignored(kept, findings)
+        check_size(dest, kept, findings)
+        check_gitleaks(dest, findings)
+
+        print(f"exported {len(kept)} files from {head} ({n_skip} excluded)")
+        if findings:
+            for rel, n, what in findings:
+                print(f"  {rel}{':' + str(n) if n else ''}  {what}")
+            print(f"{len(findings)} findings: nothing committed")
+            return 1
+        print("all checks passed: gitleaks, markers, ignored, blocks, size")
+        if args.check:
+            return 0
+
+        if not (out / ".git").exists():
+            out.mkdir(parents=True, exist_ok=True)
+            git("init", "-q", "-b", "main", cwd=out)
+            git("config", "user.name", os.environ.get("DOTFILES_PUBLIC_NAME", "maxktz"), cwd=out)
+            git("config", "user.email", os.environ.get("DOTFILES_PUBLIC_EMAIL", "maxktz@users.noreply.github.com"), cwd=out)
+            git("config", "core.hooksPath", "/dev/null", cwd=out)   # this script already ran the checks
+        # Mirror the export into the public repo's work tree, keeping its .git.
+        for entry in out.iterdir():
+            if entry.name != ".git":
+                shutil.rmtree(entry) if entry.is_dir() and not entry.is_symlink() else entry.unlink()
+        for entry in dest.iterdir():
+            shutil.move(str(entry), out / entry.name)
+        git("add", "-A", "-f", ".", cwd=out)
+        if git("diff", "--cached", "--quiet", cwd=out, check=False).returncode == 0:
+            print(f"{out}: already up to date")
+            return 0
+        msg = args.message or f"Update {datetime.date.today().isoformat()}"
+        git("commit", "-q", "-m", msg, cwd=out)
+        print(f"{out}: committed {git('rev-parse', '--short', 'HEAD', cwd=out).stdout.decode().strip()} \"{msg}\"")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

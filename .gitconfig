@@ -1,0 +1,24 @@
+# [user] name and email: set yours with `git config --global user.name/user.email`
+[gtr "editor"]
+	default = zed
+[gtr "ai"]
+	default = claude
+[gtr "copy"]
+	include = **/.env
+	includeDirs = node_modules
+[coderabbit]
+	machineId = cli/13c4ef48adcf4be4a31d9eb2b2048975
+[core]
+	pager = less -FRX
+	excludesFile = ~/.config/git/ignore
+[credential "https://origin.cursor.com/git"]
+	helper = 
+	helper = !/Users/maxktz/.local/share/cursor/origin/2026.08.13-16-22-26-b8c3b5b/origin credential-helper
+[credential "https://origin.cursor.com"]
+	helper = 
+	helper = !/Users/maxktz/.local/share/cursor/origin/2026.08.13-16-22-26-b8c3b5b/origin credential-helper
+[alias]
+	prdiff = "!f() { r=$(git remote | grep -qx upstream && echo upstream || echo origin); b=$(git symbolic-ref -q --short refs/remotes/$r/HEAD 2>/dev/null | sed \"s@^$r/@@\"); b=${b:-main}; git fetch -q \"$r\" \"$b\" && hunk diff \"$(git merge-base \"$r/$b\" HEAD)\" \"$@\"; }; f"
+# Per-machine settings (credential helpers etc.), not in this repo
+[include]
+	path = ~/.gitconfig.local

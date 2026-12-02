@@ -1,0 +1,120 @@
+# macOS / editor noise
+.DS_Store
+**/.DS_Store
+*.log
+*.tmp
+*.bak
+*.swp
+*.swo
+
+# Environment/secrets
+.env
+.env.*
+.wakatime.cfg
+*.pem
+*.key
+id_*
+*_rsa
+*_ed25519
+*_ecdsa
+*_dsa
+credentials
+credentials.*
+secrets.*
+*token*
+*auth*
+
+# SSH: keep config only, never keys/known hosts
+.ssh/*
+!.ssh/
+!.ssh/config
+
+# Claude: keep hand-authored config, ignore volatile/session/auth/cache/history data
+.claude/**
+!.claude/
+!.claude/CLAUDE.md
+!.claude/settings.json
+!.claude/statusline-command.sh
+!.claude/hooks/
+!.claude/hooks/**
+!.claude/skills/
+!.claude/skills/**
+# Claude's own skill sync folder (org skills, temp .staging copies): not mine to track
+.claude/skills/synced/
+!.claude/themes/
+!.claude/themes/**
+.claude/settings.local.json
+.claude.json
+
+# Codex / agents: keep config/rules, avoid auth/cache/state
+.codex/auth.json
+.codex/**/*.log
+.agents/.skill-lock.json
+
+# App auth/cache/state
+.config/github-copilot/**
+.config/gh/hosts.yml
+.config/opencode/**/auth*
+.config/opencode/**/token*
+.config/opencode/**/*.db
+.config/paykit.json
+.config/configstore/**
+.config/raycast/**
+.config/sanity/**
+.config/stripe/**
+.config/uv/**/credentials*
+
+# Zed: keep core config and local extensions
+.config/zed/*
+!.config/zed/keymap.json
+!.config/zed/settings.json
+!.config/zed/tasks.json
+!.config/zed/extensions/
+!.config/zed/extensions/**
+
+# Other app cache/state
+.config/**/.tmp*
+.config/**/cache/**
+.config/**/logs/**
+.config/**/state.yml
+.config/tmux/plugins
+.config/tmux/*.log
+
+# Local generated files
+tools/**/node_modules/**
+tools/hosts/backups/
+tools/hosts/generated/
+Library/**
+!Library/
+!Library/LaunchAgents/
+!Library/LaunchAgents/com.maxktz.*.plist
+environment.sh
+*.mdb
+
+# Additional selected app backups
+.gemini/**/history
+.gemini/**/implicit/**
+.gemini/**/installation_id
+.gemini/**/*.pb
+.pi/agent/auth.json
+.pi/agent/mcp-oauth/**
+.pi/agent/sessions/**
+.pi/agent/mcp-cache.json
+.pi/agent/trust.json
+.pi/agent/bin/**
+.pi/agent/npm/node_modules/**
+.opencode/bin/**
+.opencode/node_modules/**
+.vibetunnel/control/**
+.vibetunnel/vapid/**
+.config/hunk/state.json
+.config/worktrunk/*.lock
+
+# Karabiner keeps its own rolling backups
+.config/karabiner/automatic_backups/
+
+# Built by tools/zmk/ble/build
+tools/zmk/ble/zmk-ble
+tools/brightness/brightness-step
+
+__pycache__/

@@ -1,0 +1,45 @@
+# Global mise config, linked to ~/.config/mise. Runtimes and global CLIs for every directory.
+# Projects can pin their own versions in their own mise.toml or .nvmrc/.python-version.
+
+[settings]
+idiomatic_version_file_enable_tools = ["node", "python"]   # respect .nvmrc and .python-version in repos
+
+[tools]
+# runtimes
+node = "24"
+python = "3.12"
+go = "1.26"
+bun = "latest"
+deno = "2"
+pnpm = "latest"
+uv = "latest"
+
+# global CLIs (previously npm -g, uv tool, cargo install); npm ones pinned to what was installed before mise
+"npm:@earendil-works/pi-coding-agent" = "0.84.2"
+"npm:@tintinweb/pi-subagents" = "0.14.3"
+"npm:@tintinweb/pi-tasks" = "0.7.2"
+"npm:pi-btw" = "0.4.1"
+"npm:pi-mcp-adapter" = "2.18.0"
+"npm:pi-web-access" = "0.18.0"
+"npm:@loongphy/codex-auth" = { version = "0.2.10", os = ["macos"] }   # Mac only (fewer than 1,000 weekly downloads: mise refuses it on a fresh install)
+"npm:@monid-ai/cli" = "0.1.7"
+"npm:hunkdiff" = "0.23.0"
+# mastracode installs in the bootstrap task (mise.toml): several of its dependencies fail mise's npm trust check.
+"npm:ccstatusline" = "latest"
+"pipx:ruff" = "latest"
+"cargo:cargo-about" = "latest"
+"cargo:cargo-bundle" = "latest"
+"cargo:cargo-nextest" = "latest"
+"cargo:cargo-sweep" = "latest"
+"cargo:cargo-zigbuild" = "latest"
+"cargo:trunk" = "latest"
+
+# Linux only (on macOS these come from Homebrew; apt lacks them or ships them too old)
+op = { version = "latest", os = ["linux"] }          # 1Password CLI
+restic = "0.20.0"                                   # bin/agent-sessions-backup
+gitleaks = { version = "latest", os = ["linux"] }    # the pre-commit hook needs `gitleaks git` (8.19+)
+worktrunk = { version = "latest", os = ["linux"] }   # wt
+neovim = { version = "0.12.6", os = ["linux"] }      # the nvim config uses vim.pack (0.12+); apt ships older. Exact, so the Mac never looks the version up
+"npm:@openai/codex" = { version = "0.172.0", os = ["linux"] }                # the Mac has the cask
+"npm:typescript-language-server" = { version = "latest", os = ["linux"] }   # for Claude's typescript-lsp plugin
+"npm:typescript" = { version = "latest", os = ["linux"] }                   # the server needs a TypeScript to fall back on

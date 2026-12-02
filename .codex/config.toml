@@ -1,0 +1,214 @@
+model = "gpt-6-sol"
+model_reasoning_effort = "high"
+plan_mode_reasoning_effort = "xhigh"
+personality = "pragmatic"
+service_tier = "default"
+
+notify = ["/Users/maxktz/.codex/computer-use/Codex Computer Use.app/Contents/SharedSupport/SkyComputerUseClient.app/Contents/MacOS/SkyComputerUseClient", "turn-ended", "--previous-notify", "[\"\\/usr\\/bin\\/env\",\"node\",\"\\/Users\\/maxktz\\/.tokentracker\\/bin\\/notify.cjs\"]"]
+
+[model_providers.vercel]
+name = "Vercel AI Gateway"
+base_url = "https://ai-gateway.vercel.sh/v1"
+env_key = "AI_GATEWAY_API_KEY"
+
+[model_providers.cliproxyapi]
+name = "CLIProxyAPI"
+base_url = "http://127.0.0.1:8317/v1"
+env_key = "CLIPROXYAPI_KEY"
+wire_api = "responses"
+supports_websockets = true
+
+[mcp_servers.node_repl]
+args = []
+command = "/Applications/ChatGPT.app/Contents/Resources/cua_node/bin/node_repl"
+env_vars = ["BROWSER_USE_ACCESS_EXECUTOR_ID", "BROWSER_USE_ACCESS_PIPE_PATH", "BROWSER_USE_ACCESS_VERIFYING_IDENTITY"]
+startup_timeout_sec = 120
+
+[mcp_servers.node_repl.env]
+NODE_REPL_NATIVE_PIPE_CONNECT_TIMEOUT_MS = "1000"
+NODE_REPL_NODE_MODULE_DIRS = "/Applications/ChatGPT.app/Contents/Resources/cua_node/lib/node_modules"
+NODE_REPL_NODE_PATH = "/Applications/ChatGPT.app/Contents/Resources/cua_node/bin/node"
+NODE_REPL_TRUSTED_CODE_PATHS = "/Users/maxktz/.codex:/Applications/ChatGPT.app/Contents/Resources/cua_node/lib/node_modules"
+CODEX_HOME = "/Users/maxktz/.codex"
+BROWSER_USE_AVAILABLE_BACKENDS = "chrome,iab,mcpapps"
+BROWSER_USE_TINYSKY_ENABLED = "1"
+NODE_REPL_INSTRUCTIONS_USE_CASE_BROWSER = ""
+NODE_REPL_INSTRUCTIONS_USE_CASE_CHROME = ""
+NODE_REPL_INSTRUCTIONS_USE_CASE_COMPUTER_USE = ""
+BROWSER_USE_CODEX_APP_BUILD_FLAVOR = "prod"
+BROWSER_USE_CODEX_APP_VERSION = "26.1103.41825"
+NODE_REPL_TRUSTED_SERVICES = '{"browser":"/Users/maxktz/.codex/plugins/cache/openai-bundled/browser/26.1103.41825/scripts/browser-service.mjs","sky":"@oai/sky/service"}'
+SKY_CUA_SERVICE_PATH = "/Users/maxktz/.codex/computer-use/Codex Computer Use.app"
+CODEX_CLI_PATH = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+
+[mcp_servers.computer-use]
+command = "./Codex Computer Use.app/Contents/SharedSupport/SkyComputerUseClient.app/Contents/MacOS/SkyComputerUseClient"
+args = ["mcp"]
+cwd = "."
+enabled = false
+
+[mcp_servers.openaiDeveloperDocs]
+url = "https://developers.openai.com/mcp"
+
+[tui]
+theme = "catppuccin-mocha"
+animations = false
+vim_mode_default = false
+status_line = ["model-with-reasoning", "current-dir", "git-branch", "pull-request-number"]
+status_line_use_colors = true
+screen_reader_detection_done = true
+
+[tui.model_availability_nux]
+"gpt-5.5" = 4
+"gpt-5.6-sol" = 4
+gpt-6-astra = 4
+
+[marketplaces.openai-bundled]
+source_type = "local"
+source = "/Users/maxktz/.codex/.tmp/bundled-marketplaces/openai-bundled"
+
+[marketplaces.openai-primary-runtime]
+source_type = "local"
+source = "/Users/maxktz/.cache/codex-runtimes/codex-primary-runtime/plugins/openai-primary-runtime"
+
+[plugins."documents@openai-primary-runtime"]
+enabled = true
+
+[plugins."spreadsheets@openai-primary-runtime"]
+enabled = true
+
+[plugins."presentations@openai-primary-runtime"]
+enabled = true
+
+[plugins."pdf@openai-primary-runtime"]
+enabled = true
+
+[plugins."template-creator@openai-primary-runtime"]
+enabled = true
+
+[plugins."computer-use@openai-bundled"]
+enabled = true
+
+[plugins."visualize@openai-bundled"]
+enabled = true
+
+[plugins."browser@openai-bundled"]
+enabled = true
+
+[plugins."chrome@openai-bundled"]
+enabled = true
+
+[plugins."codex-app-tools@openai-bundled"]
+enabled = true
+
+[plugins."unified-computer-use@openai-bundled"]
+enabled = true
+
+[notice]
+hide_rate_limit_model_nudge = true
+hide_full_access_warning = true
+
+[features]
+hooks = true
+js_repl = false
+
+[[skills.config]]
+path = "/Users/maxktz/.agents/skills/caveman-commit/SKILL.md"
+enabled = false
+
+[[skills.config]]
+path = "/Users/maxktz/.agents/skills/caveman-help/SKILL.md"
+enabled = false
+
+[[skills.config]]
+path = "/Users/maxktz/.agents/skills/caveman-review/SKILL.md"
+enabled = false
+
+[[skills.config]]
+path = "/Users/maxktz/.agents/skills/diagnose/SKILL.md"
+enabled = false
+
+[[skills.config]]
+path = "/Users/maxktz/.codex/plugins/cache/openai-primary-runtime/documents/26.601.10930/skills/documents/SKILL.md"
+enabled = false
+
+[[skills.config]]
+path = "/Users/maxktz/.agents/skills/infisical-secret-syncs/SKILL.md"
+enabled = false
+
+[[skills.config]]
+path = "/Users/maxktz/.agents/skills/obsidian-cli/SKILL.md"
+enabled = false
+
+[[skills.config]]
+path = "/Users/maxktz/Library/Mobile Documents/com~apple~CloudDocs/dotfiles/.agents/skills/teach/SKILL.md"
+enabled = false
+
+[[skills.config]]
+path = "/Users/maxktz/Library/Mobile Documents/com~apple~CloudDocs/dotfiles/.agents/skills/to-issues/SKILL.md"
+enabled = false
+
+[[skills.config]]
+path = "/Users/maxktz/Library/Mobile Documents/com~apple~CloudDocs/dotfiles/.agents/skills/to-prd/SKILL.md"
+enabled = false
+
+[[skills.config]]
+path = "/Users/maxktz/.codex/plugins/cache/openai-bundled/browser/26.623.81905/skills/control-in-app-browser/SKILL.md"
+enabled = false
+
+[desktop]
+appearanceDarkCodeThemeId = "vercel"
+appearanceTheme = "system"
+dock-icon-preference = "app-default"
+usePointerCursors = false
+conversationDetailMode = "STEPS_COMMANDS"
+useFontSmoothing = true
+keepRemoteControlAwakeWhilePluggedIn = true
+open-local-url-in-target-preference = "external-browser"
+open-link-in-target-preference = "external-browser"
+avatar-overlay-mascot-width-px = 80
+migratedFollowUpQueueToSteer = true
+
+[desktop.open-in-target-preferences]
+global = "zed"
+
+[desktop.open-in-target-preferences.perPath]
+"/Users/maxktz/dev/paykit" = "zed"
+"/Users/maxktz/dev/zed" = "zed"
+"/Users/maxktz/.codex/worktrees/6e55/maxkatz.me" = "zed"
+"/Users/maxktz/.codex/worktrees/2c03/maxkatz.me" = "zed"
+
+[desktop.appearanceDarkChromeTheme]
+accent = "#006efe"
+accentSource = "custom"
+contrast = 50
+ink = "#ededed"
+opaqueWindows = true
+surface = "#000000"
+
+[desktop.appearanceDarkChromeTheme.fonts]
+code = '"Geist Mono", ui-monospace, "SFMono-Regular"'
+ui = "Geist, Inter"
+
+[desktop.appearanceDarkChromeTheme.semanticColors]
+diffAdded = "#00AD3A"
+diffRemoved = "#F13342"
+skill = "#9540D5"
+
+[desktop.appearanceLightChromeTheme]
+accent = "#339cff"
+contrast = 45
+ink = "#1a1c1f"
+opaqueWindows = false
+surface = "#ffffff"
+
+[desktop.appearanceLightChromeTheme.fonts]
+code = "JetBrainsMonoNL Nerd Font"
+
+[desktop.appearanceLightChromeTheme.semanticColors]
+diffAdded = "#00a240"
+diffRemoved = "#ba2623"
+skill = "#924ff7"
+
+[shell_environment_policy.set]
+NODE_REPL_TRUSTED_BROWSER_CLIENT_SHA256S = "9230e2bd8b24b7ac7a0ba6774c64bf0d78ecdabbdd91d0ed627b02a587bae2df"

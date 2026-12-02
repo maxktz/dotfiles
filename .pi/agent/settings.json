@@ -1,0 +1,38 @@
+{
+  "lastChangelogVersion": "0.84.2",
+  "defaultProvider": "mk-ai",
+  "defaultModel": "gpt-5.6-luna",
+  "defaultThinkingLevel": "high",
+  "hideThinkingBlock": false,
+  "showHardwareCursor": false,
+  "treeFilterMode": "no-tools",
+  "packages": [
+    "npm:pi-mcp-adapter",
+    {
+      "source": "npm:pi-web-access",
+      "skills": [
+        "-skills/librarian/SKILL.md"
+      ]
+    },
+    "npm:@tintinweb/pi-subagents",
+    "npm:@tintinweb/pi-tasks",
+    "npm:pi-add-dir",
+    "npm:pi-btw",
+    "/Users/maxktz/.pi/agent/local/pi-codex-compaction-proxy"
+  ],
+  "compaction": {
+    "enabled": false,
+    "reserveTokens": 49152,
+    "keepRecentTokens": 32768
+  },
+  "enableSkillCommands": false,
+  "theme": "light/dark",
+  "extensions": [
+    "extensions/fixed-prompt-border.ts",
+    "+extensions/footer.ts"
+  ],
+  "images": {
+    "blockImages": false
+  },
+  "fullscreenExitOutput": "transcript"
+}

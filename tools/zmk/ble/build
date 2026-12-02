@@ -1,0 +1,6 @@
+#!/bin/sh
+# Builds zmk-ble (the Bluetooth bridge) next to this script.
+set -e
+cd "$(dirname "$0")"
+swiftc -O main.swift -o zmk-ble -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker Info.plist
+codesign -s - -i dev.maxktz.zmk-ble -f zmk-ble

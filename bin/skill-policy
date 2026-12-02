@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+TOOL_DIR="$HOME/dotfiles/tools/skill-policy"
+
+if [[ ! -d "$TOOL_DIR/node_modules/ink" || ! -d "$TOOL_DIR/node_modules/yaml" ]]; then
+  npm --prefix "$TOOL_DIR" install --silent
+fi
+
+exec node "$TOOL_DIR/src/cli.mjs" "$@"
